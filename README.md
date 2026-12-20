@@ -151,6 +151,51 @@ python3 tools/verify_person_recordings.py \
 
 Для каждой записи нужен `person_presence.csv` с контрольными кадрами. Формат и правила разметки описаны в [recordings/README.md](recordings/README.md). При ошибке валидатор возвращает ненулевой exit code. GitHub Actions запускает его на Clang после unit-тестов и прикладывает подробный per-frame отчёт как artifact.
 
+## GUI-проверка записи без Kinect
+
+Записанные Depth-кадры можно открыть в отдельном OpenCV GUI. Физически подключённая камера не нужна: программа читает PGM-файлы и camera_intrinsics.txt из выбранной сессии, затем повторно прогоняет каждый кадр через тот же C++ DepthTrackingPipeline.
+
+Чтобы собрать только офлайн-просмотрщик (без libfreenect и USB-зависимостей):
+
+    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-recording-viewer \
+      -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF \
+      -DDRIVER4VR_BUILD_RECORDING_VIEWER=ON
+    cmake --build build/cpp-recording-viewer --target driver4vr_recording_viewer -j"$(nproc)"
+
+Запуск:
+
+    ./build/cpp-recording-viewer/driver4vr_recording_viewer \
+      recordings/kinect-1797746161537
+
+Управление в окне:
+- SPACE — пауза / воспроизведение;
+- N — следующий кадр;
+- R — перезапустить запись;
+- + / - — изменить скорость;
+- O — показать / скрыть overlay;
+- E — обработать всю запись и сохранить полный отчёт;
+- Q / Esc — выход.
+
+GUI показывает рамку выбранного человека, позицию головы (HEAD), неупорядоченные кандидаты кистей H1/H2, наличие floor geometry, метод head profile и физические размеры компонента. H1/H2 не означают анатомические LEFT/RIGHT без отдельной калибровки.
+
+### Отчёт по всем кадрам
+
+Нажми E в GUI. По умолчанию файлы появятся в:
+
+    recording-reports/kinect-1797746161537/frame-report.csv
+    recording-reports/kinect-1797746161537/summary.md
+
+CSV содержит результат каждого кадра: person_found, область человека, границы bbox, плоскости сцены, физические размеры, состояние головы, head profile и координаты/confidence до двух hand proposals.
+
+Полный отчёт можно экспортировать и без открытия окна:
+
+    ./build/cpp-recording-viewer/driver4vr_recording_viewer \
+      --export-report-only recordings/kinect-1797746161537 \
+      --report-dir build/kinect-cpp-report
+
+Это удобно для пакетного анализа и повторяемых проверок. Отдельная проверка person-presence в CI по-прежнему проверяет размеченные кадры и порог обнаружения 95%; GUI-отчёт содержит диагностические измерения и сам по себе не является ground-truth оценкой кистей.
+
 ## Структура репозитория
 
 ```text
