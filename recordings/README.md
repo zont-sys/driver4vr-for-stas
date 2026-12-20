@@ -38,6 +38,31 @@ depth_000500.pgm,false,,,,,
 
 The example negative row is illustrative: only add it when manual inspection confirms that no person is visible in that frame. Do not label a missed detection as a negative example; that would hide a false negative.
 
+## Visual review and detailed reports without the sensor
+
+The recordings can be reviewed on a PC without a connected Kinect. Build the offline-only GUI from the repository root:
+
+    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-recording-viewer \
+      -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF \
+      -DDRIVER4VR_BUILD_RECORDING_VIEWER=ON
+    cmake --build build/cpp-recording-viewer --target driver4vr_recording_viewer -j"$(nproc)"
+    ./build/cpp-recording-viewer/driver4vr_recording_viewer recordings/kinect-1797746161537
+
+The viewer draws the selected-person bounding box, head position and up to two unordered hand proposals. Use SPACE to pause, N to step, R to restart, +/- for speed and O to toggle overlays.
+
+Press E to replay the entire session and export:
+- frame-report.csv — one row per input frame, including person detection, image-space bounds, 3D dimensions, head state and head-profile diagnostics, and up to two hand proposals with pixel/3D coordinates and confidence;
+- summary.md — aggregate coverage, head state, two-hand proposal and 3D-profile counts, plus the names of frames where no person component was selected.
+
+The report defaults to recording-reports/<recording-name>/. It is generated from a fresh full replay, not just the frames viewed since opening the window.
+
+For headless export, without opening OpenCV GUI:
+
+    ./build/cpp-recording-viewer/driver4vr_recording_viewer \
+      --export-report-only recordings/kinect-1797746161537 \
+      --report-dir build/kinect-cpp-report
+
 ## Automated verification
 
 From the repository root:
