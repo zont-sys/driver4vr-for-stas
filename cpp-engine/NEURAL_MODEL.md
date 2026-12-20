@@ -1,5 +1,8 @@
 # Compact neural refinement for head and hands
 
+> **Источник данных runtime: DEPTH ONLY (решение от 2026-12-21).** Модель и её ROI должны работать с depth frames. Не добавлять RGB/IR-входы, IR-only capture или реконструкцию глубины из IR. ONNX остаётся необязательным refiner поверх C++ `DepthTrackingPipeline`; без модели геометрический трекинг обязан продолжать работать.
+
+
 Статус: **компактная модель, dataset builder, обучение и ONNX-export реализованы; обучение на твоих ручных метках и C++ runtime integration ещё не выполнены**.
 
 ## Назначение
