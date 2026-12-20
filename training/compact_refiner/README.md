@@ -22,15 +22,23 @@ Checkpoint и ONNX в репозитории не хранятся. Ты обу�
 - [ и ] — выбрать сустав кисти;
 - клик по кадру — сохранить видимую точку;
 - I — пометить выбранный сустав как перекрытый;
-- C — удалить выбранную метку.
+- C — удалить выбранную метку;
+- M — включить/выключить режим углов головы;
+- Y / P / R — выбрать yaw / pitch / roll;
+- [ / ] — изменить выбранный угол на -5 / +5 градусов;
+- C в режиме углов — удалить угловую разметку текущего кадра;
+- S — сохранить таблицы.
 
-Порядок 21 точки: wrist; thumb cmc/mcp/ip/tip; index mcp/pip/dip/tip; middle mcp/pip/dip/tip; ring mcp/pip/dip/tip; pinky mcp/pip/dip/tip.
+Углы сохраняются отдельно в head_pose.csv рядом с landmarks.csv. Конвенция:
+R = Rz(roll) @ Ry(yaw) @ Rx(pitch), camera axes +X right, +Y down, +Z forward.
+Значения в градусах, диапазон [-180,180]. Размечай угол по ориентации головы,
+а не по направлению взгляда глаз. wrist; thumb cmc/mcp/ip/tip; index mcp/pip/dip/tip; middle mcp/pip/dip/tip; ring mcp/pip/dip/tip; pinky mcp/pip/dip/tip.
 
 Размечай разнообразные позы: руки вниз и над головой, согнутые локти, кисти возле лица и торса, повороты, частичные перекрытия, разные расстояния до Kinect и положения в кадре. Не размечай только соседние кадры одного неподвижного положения.
 
 Для первого эксперимента набери хотя бы 100–200 разнообразных вручную размеченных кадров; лучше несколько независимых сессий и сотни поз. Это начальный практический ориентир, не гарантия качества.
 
-Голова сейчас размечается только точкой head_center. Текущий CSV не содержит ground truth yaw/pitch/roll, поэтому сеть не обучает углы головы. Для углов позднее понадобится отдельная разметка.
+Центр головы размечается как head_center в landmarks.csv. Углы yaw/pitch/roll размечаются отдельно в head_pose.csv через режим M в Viewer. Если head_pose.csv отсутствует, rotation loss выключен и модель не учится ориентации головы.
 
 Проверь CSV:
 
@@ -72,7 +80,8 @@ PyTorch установи для своей ОС и подходящей CUDA-в�
 Цели:
 - 21 spatial heatmap;
 - 21 относительная глубина в единицах 250 мм;
-- 21 visibility logit.
+- 21 visibility logit;
+- 6D rotation representation головы, обучаемая только по head_pose.csv.
 
 Для головы обучается только channel 0. Для кистей используются все 21 точки. Occluded обучает только visibility=0, но не выдумывает координату. Отсутствующая метка вообще не участвует в loss.
 
@@ -96,7 +105,7 @@ PyTorch установи для своей ОС и подходящей CUDA-в�
 
 Если памяти хватает, подними batch до 4 или 8. auto выбирает CUDA при доступности, иначе CPU.
 
-Обучение использует masked heatmap/coordinate/depth/visibility losses, небольшую depth noise и missing-depth augmentation, AdamW, scheduler, gradient clipping и early stopping. best.pt сохраняется по validation loss; last.pt — последний epoch. Test split используется только после выбора best checkpoint.
+Обучение использует masked heatmap/coordinate/depth/visibility losses и optional masked head-rotation loss, небольшую depth noise и missing-depth augmentation, AdamW, scheduler, gradient clipping и early stopping. best.pt сохраняется по validation loss; last.pt — последний epoch. Test split используется только после выбора best checkpoint.
 
 metrics.json содержит validation/test метрики, отдельную 2D pixel ошибку для головы, левой и правой кисти, ошибку глубины и visibility accuracy. Смотри прежде всего на test-метрики, а не только на train loss. Если validation/test содержит мало точек или одну похожую позу, добавь независимые записи.
 
@@ -119,5 +128,6 @@ Heatmap декодируется spatial softmax + expected x/y в нормал�
 - Не запускай сеть со случайными весами.
 - Не используй предсказания OnlyKinect как ground truth.
 - Не дели соседние кадры одной сессии случайно между train и test.
-- Модель пока не оценивает угол головы и не интегрирована в C++ runtime.
+- Угол головы обучается только при наличии ручных строк в head_pose.csv; без них rotation loss полностью маскируется.
+- Модель пока не интегрирована в C++ runtime.
 - До включения в live tracking сравни geometry-only и geometry+NN на held-out реальных записях, включая raised arms и occlusion.
