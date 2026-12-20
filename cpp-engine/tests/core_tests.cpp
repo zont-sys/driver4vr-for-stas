@@ -1,5 +1,6 @@
 #include "driver4vr/camera_calibration.hpp"
 #include "driver4vr/depth_anchor_detector.hpp"
+#include "driver4vr/depth_tracking_pipeline.hpp"
 #include "driver4vr/hand_identity_tracker.hpp"
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
@@ -337,6 +338,31 @@ int main() {
         }
         require(rejected_close_calibration,
                 "hand identity calibration should require distinct anatomical hand positions");
+
+        // Full detector -> calibrated hand IDs -> temporal tracking pipeline.
+        DepthTrackingConfig pipeline_config;
+        pipeline_config.detection = anchor_config;
+        pipeline_config.head_temporal.min_cutoff_hz = 20.0;
+        pipeline_config.head_temporal.beta = 0.0;
+        pipeline_config.hand_identity = identity_config;
+        DepthTrackingPipeline pipeline(pipeline_config);
+
+        const Point3f calibrated_left = anchors.hands[0].position_m;
+        const Point3f calibrated_right = anchors.hands[1].position_m;
+        pipeline.calibrate_hands(calibrated_left, calibrated_right, 3'000'000'000ULL);
+        const auto pipeline_frame = pipeline.process(
+            person, person_intrinsics, 3'033'000'000ULL);
+        require(pipeline_frame.body_found, "tracking pipeline should expose body detection state");
+        require(pipeline_frame.head.position.state == TrackingState::Observed,
+                "tracking pipeline should output an observed head point");
+        require(pipeline_frame.left_hand.state == TrackingState::Observed &&
+                pipeline_frame.right_hand.state == TrackingState::Observed,
+                "calibrated hand pipeline should output both observed semantic tracks");
+        require(pipeline_frame.left_hand.id == TrackId::LeftHand &&
+                pipeline_frame.right_hand.id == TrackId::RightHand,
+                "pipeline should preserve semantic hand IDs");
+        require(!pipeline_frame.hand_identity_ambiguous,
+                "well-separated calibrated hands should not be ambiguous");
 
         // One Euro filtering, short-gap prediction, expiration, and reacquisition.
         TemporalFilterConfig temporal_config;
