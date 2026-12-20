@@ -192,9 +192,19 @@ struct OnlyKinectSkeletonAdapter::Impl {
         if (people.empty()) {
             return -1;
         }
-        if (!bounds_valid || people.size() == 1U) {
-            selected_iou = 1.0F;
-            return people.front().id;
+        // Without Depth bounds, a single OnlyKinect person is the only safe
+        // fallback. With valid bounds, even a single person must overlap the
+        // Depth-selected target; otherwise it may be a different person.
+        if (!bounds_valid) {
+            if (people.size() == 1U) {
+                selected_iou = 1.0F;
+                return people.front().id;
+            }
+            return -1;
+        }
+
+        if (max_x < min_x || max_y < min_y) {
+            return -1;
         }
 
         int best_id = -1;
@@ -209,7 +219,7 @@ struct OnlyKinectSkeletonAdapter::Impl {
             }
         }
         selected_iou = best_overlap;
-        if (best_overlap >= 0.02F) {
+        if (best_id >= 0 && best_overlap >= 0.02F) {
             return best_id;
         }
 
@@ -253,9 +263,13 @@ struct OnlyKinectSkeletonAdapter::Impl {
         output.right_thumb = convert_joint(get(UpstreamJoint::ThumbRight), TrackId::RightThumb, timestamp_ns);
 
         const bool shoulders_available =
+            valid_tracked_point(output.left_shoulder.point) &&
+            valid_tracked_point(output.right_shoulder.point) &&
             output.left_shoulder.point.state != TrackingState::Lost &&
             output.right_shoulder.point.state != TrackingState::Lost;
         const bool both_arm_chains_available =
+            valid_tracked_point(output.left_elbow.point) &&
+            valid_tracked_point(output.right_elbow.point) &&
             output.left_elbow.point.state != TrackingState::Lost &&
             output.right_elbow.point.state != TrackingState::Lost;
         output.anatomical_sides_valid =
