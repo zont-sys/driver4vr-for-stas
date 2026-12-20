@@ -5,6 +5,31 @@ option(DRIVER4VR_BUILD_TESTS "Build engine tests" ON)
 option(DRIVER4VR_BUILD_KINECT_VIEWER "Build the live Kinect v1 depth viewer" ON)
 option(DRIVER4VR_BUILD_RECORDING_VIEWER "Build the offline Kinect recording GUI" ON)
 
+# OnlyKinect's depth-only body-part segmentation and 3D skeleton fitting.
+# Build only the CPU algorithm sources; no USB backend, GUI, CUDA or Metal.
+set(ONLYKINECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/onlykinect")
+add_library(driver4vr_onlykinect_skeleton STATIC
+    ${ONLYKINECT_ROOT}/src/Humanoid.cpp
+    ${ONLYKINECT_ROOT}/src/HumanoidDetector.cpp
+    ${ONLYKINECT_ROOT}/src/SkeletonEstimator.cpp
+)
+target_include_directories(driver4vr_onlykinect_skeleton
+    PUBLIC "${ONLYKINECT_ROOT}/include"
+    PRIVATE "${ONLYKINECT_ROOT}/src"
+)
+target_compile_features(driver4vr_onlykinect_skeleton PUBLIC cxx_std_17)
+target_compile_definitions(driver4vr_onlykinect_skeleton PRIVATE
+    ONLYKINECT_HAS_V1=0
+    ONLYKINECT_HAS_V2=0
+)
+set_target_properties(driver4vr_onlykinect_skeleton PROPERTIES
+    CXX_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON
+)
+if(NOT MSVC)
+    target_compile_options(driver4vr_onlykinect_skeleton PRIVATE -Wall -Wextra)
+endif()
+
 add_library(driver4vr_core
     src/depth_frame.cpp
     src/depth_processing.cpp
@@ -15,8 +40,10 @@ add_library(driver4vr_core
     src/depth_anchor_detector.cpp
     src/hand_identity_tracker.cpp
     src/depth_tracking_pipeline.cpp
+    src/onlykinect_skeleton_adapter.cpp
 )
 target_include_directories(driver4vr_core PUBLIC include)
+target_link_libraries(driver4vr_core PRIVATE driver4vr_onlykinect_skeleton)
 target_compile_features(driver4vr_core PUBLIC cxx_std_20)
 set_target_properties(driver4vr_core PROPERTIES CXX_EXTENSIONS OFF)
 
