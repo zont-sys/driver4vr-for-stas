@@ -205,6 +205,17 @@ int main() {
         require(rejected_too_many_hand_candidates,
                 "detector must not emit more hand candidates than the identity tracker accepts");
 
+        bool rejected_bad_anchor_fraction = false;
+        try {
+            DepthAnchorConfig invalid_anchor_config = anchor_config;
+            invalid_anchor_config.head_top_fraction = 1.0F;
+            DepthAnchorDetector invalid_detector(invalid_anchor_config);
+        } catch (const std::invalid_argument&) {
+            rejected_bad_anchor_fraction = true;
+        }
+        require(rejected_bad_anchor_fraction,
+                "detector must reject invalid body-relative ROI fractions");
+
         const auto sequence_dir =
             std::filesystem::temp_directory_path() / "driver4vr_pgm_sequence_tests";
         std::filesystem::remove_all(sequence_dir);
