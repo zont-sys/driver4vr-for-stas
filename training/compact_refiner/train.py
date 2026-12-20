@@ -23,6 +23,7 @@ from model import (
     ROI_SIZE,
     CompactDepthRefiner,
     parameter_count,
+    rotation_6d_to_matrix,
     softargmax_xy,
 )
 
@@ -64,6 +65,12 @@ class RoiDataset(Dataset):
 
         return {
             "image": image,
+            "head_rotation_6d": torch.from_numpy(
+                self.arrays["head_rotation_6d"][index].astype(np.float32)
+            ),
+            "head_rotation_mask": torch.tensor(
+                bool(self.arrays["head_rotation_mask"][index]), dtype=torch.bool
+            ),
             "joint_xy": torch.from_numpy(self.arrays["joint_xy"][index].astype(np.float32)),
             "joint_depth": depth,
             "coord_mask": torch.from_numpy(self.arrays["coord_mask"][index].astype(np.bool_)),
@@ -105,10 +112,10 @@ def make_target_heatmaps(joint_xy: Tensor, coord_mask: Tensor) -> Tensor:
 
 
 def compute_loss(
-    outputs: tuple[Tensor, Tensor, Tensor],
+    outputs: tuple[Tensor, Tensor, Tensor, Tensor],
     batch: dict[str, Tensor],
 ) -> tuple[Tensor, dict[str, Tensor]]:
-    heatmap_logits, depth_prediction, visibility_logits = outputs
+    heatmap_logits, depth_prediction, visibility_logits, rotation_prediction = outputs
     coord_mask = batch["coord_mask"]
     depth_mask = batch["depth_mask"]
     visibility_mask = batch["visibility_mask"]
@@ -136,12 +143,23 @@ def compute_loss(
     )
     visibility_loss = masked_mean(visibility_per_joint, visibility_mask)
 
-    total = heatmap_loss + 2.0 * xy_loss + 0.5 * depth_loss + 0.25 * visibility_loss
+    rotation_per_sample = F.smooth_l1_loss(
+        rotation_prediction, batch["head_rotation_6d"], reduction="none"
+    ).mean(dim=-1)
+    rotation_loss = masked_mean(
+        rotation_per_sample, batch["head_rotation_mask"]
+    )
+
+    total = (
+        heatmap_loss + 2.0 * xy_loss + 0.5 * depth_loss
+        + 0.25 * visibility_loss + 0.5 * rotation_loss
+    )
     return total, {
         "heatmap": heatmap_loss.detach(),
         "xy": xy_loss.detach(),
         "depth": depth_loss.detach(),
         "visibility": visibility_loss.detach(),
+        "rotation": rotation_loss.detach(),
     }
 
 
@@ -153,6 +171,7 @@ def evaluate(
     totals: dict[str, float] = {
         "loss": 0.0, "xy_error_px": 0.0, "depth_error_mm": 0.0,
         "visibility_correct": 0.0, "visibility_count": 0.0,
+        "rotation_error_deg": 0.0, "rotation_count": 0.0,
         "xy_count": 0.0, "depth_count": 0.0,
     }
     per_task: dict[int, dict[str, float]] = {
@@ -170,7 +189,7 @@ def evaluate(
         loss, _ = compute_loss(outputs, batch)
         totals["loss"] += float(loss.item())
 
-        heatmaps, depth_prediction, visibility_logits = outputs
+        heatmaps, depth_prediction, visibility_logits, rotation_prediction = outputs
         xy_prediction = softargmax_xy(heatmaps)
         xy_error_px = (
             torch.linalg.vector_norm(xy_prediction - batch["joint_xy"], dim=-1)
@@ -182,6 +201,15 @@ def evaluate(
         visibility_correct = (
             (visibility_logits >= 0.0) == (batch["visibility"] >= 0.5)
         )
+        predicted_rotation = rotation_6d_to_matrix(rotation_prediction)
+        target_rotation = rotation_6d_to_matrix(batch["head_rotation_6d"])
+        relative_rotation = predicted_rotation @ target_rotation.transpose(-1, -2)
+        cosine = (
+            relative_rotation.diagonal(dim1=-2, dim2=-1).sum(dim=-1) - 1.0
+        ) * 0.5
+        rotation_error_deg = torch.acos(
+            cosine.clamp(-1.0, 1.0)
+        ) * (180.0 / torch.pi)
 
         xy_mask = batch["coord_mask"]
         depth_mask = batch["depth_mask"]
@@ -192,6 +220,11 @@ def evaluate(
         totals["depth_count"] += float(depth_mask.sum().item())
         totals["visibility_correct"] += float((visibility_correct & vis_mask).sum().item())
         totals["visibility_count"] += float(vis_mask.sum().item())
+        rotation_mask = batch["head_rotation_mask"]
+        totals["rotation_error_deg"] += float(
+            (rotation_error_deg * rotation_mask).sum().item()
+        )
+        totals["rotation_count"] += float(rotation_mask.sum().item())
 
         for task in (0, 1, 2):
             roi_mask = batch["task"] == task
@@ -222,6 +255,11 @@ def evaluate(
     result["xy_points"] = int(totals["xy_count"])
     result["depth_points"] = int(totals["depth_count"])
     result["visibility_labels"] = int(totals["visibility_count"])
+    result["head_rotation_error_deg"] = (
+        totals["rotation_error_deg"] / totals["rotation_count"]
+        if totals["rotation_count"] else None
+    )
+    result["head_pose_labels"] = int(totals["rotation_count"])
     names = {0: "head", 1: "left_hand", 2: "right_hand"}
     result["by_task"] = {
         names[task]: {
@@ -245,11 +283,12 @@ def load_dataset(path: Path) -> dict[str, np.ndarray]:
         raise FileNotFoundError(f"dataset not found: {path}")
     with np.load(path, allow_pickle=False) as archive:
         arrays = {key: archive[key] for key in archive.files}
-    if int(arrays.get("format_version", np.asarray([0]))[0]) != 2:
+    if int(arrays.get("format_version", np.asarray([0]))[0]) != 3:
         raise ValueError("unsupported dataset format; rebuild with build_dataset.py")
     required = {
         "images", "joint_xy", "joint_depth", "coord_mask", "depth_mask",
         "visibility", "visibility_mask", "task", "split", "roi_span_px",
+        "head_rotation_6d", "head_rotation_mask",
     }
     missing = required.difference(arrays)
     if missing:
@@ -395,6 +434,9 @@ def main() -> int:
                         "input_channels": INPUT_CHANNELS,
                         "heatmap_size": HEATMAP_SIZE,
                         "depth_scale_mm": DEPTH_SCALE_MM,
+                        "head_pose_label_count": int(
+                            np.count_nonzero(arrays["head_rotation_mask"][train_indices])
+                        ),
                         "task_ids": {
                             "head": 0, "left_hand": 1, "right_hand": 2
                         },
@@ -432,6 +474,9 @@ def main() -> int:
         "device": str(device),
         "best_epoch": best_epoch,
         "best_validation_loss": best_validation,
+        "head_pose_training_labels": int(
+            np.count_nonzero(arrays["head_rotation_mask"][train_indices])
+        ),
         "test": test_metrics,
         "history": history,
     }
@@ -449,7 +494,10 @@ def main() -> int:
         )
     else:
         print("No held-out test split was generated; do not treat validation as test.")
-    print("Head orientation is not trained: the manual labels contain only head_center.")
+    print(
+        "Head pose training ROI labels: "
+        f"{int(np.count_nonzero(arrays['head_rotation_mask'][train_indices]))}"
+    )
     return 0
 
 
