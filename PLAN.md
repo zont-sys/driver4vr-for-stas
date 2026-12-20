@@ -230,6 +230,8 @@ GitHub Actions:
 - [x] GCC и Clang CI: все C++ targets собраны, unit tests прошли; Clang replay, human-detection verification и label validation завершились успешно.
 - [ ] Проверить поведение на записи с реальным движением, частичными перекрытиями и несколькими людьми; синтетический тест и одиночная запись не доказывают multi-person identity.
 
+Реализация: [commit с soft preference](https://github.com/zont-sys/driver4vr-for-stas/commit/7384ca69f66e49477dbbd17fb8fdf39ee452f4b06ddd7b5a82fa0ea0e61b1566), [регрессионные тесты](https://github.com/zont-sys/driver4vr-for-stas/commit/a9ff50a1cb83f978d73bb3b7426937985065f160a315ffaabe424521d65b49f4), [GCC/Clang CI + replay](https://github.com/zont-sys/driver4vr-for-stas/actions/runs/50670220268).
+
 Две более жёсткие настройки были отклонены по replay: grace 10 кадров дал 709/732, grace 3 кадра с hard-reject — 721/732 против baseline 725/732. Они удерживали устаревшие фрагменты силуэта и ухудшали соответствие OnlyKinect. Принята только soft-preference версия: она восстановила baseline person selection и дала +4 валидных скелета на той же записи. Средний pipeline time в CI составил 8.17 ms против baseline 7.70 ms; это разные CI-запуски, не замер целевого ноутбука, поэтому вывод о регрессии производительности делать нельзя.
 
 Это пространственная непрерывность выбора компонента, а не полноценный multi-person tracker и не постоянный ID человека. Она уменьшает скачки между удалёнными компонентами, но не решает пересечения людей или длительные перекрытия.
