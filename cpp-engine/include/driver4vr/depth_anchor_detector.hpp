@@ -37,6 +37,11 @@ struct DepthAnchorCandidates {
     std::optional<AnchorCandidate> head;
     std::vector<AnchorCandidate> hands; // unordered; semantic IDs are assigned later
     std::size_t body_area{};
+    bool body_bounds_valid{false};
+    std::size_t body_min_x_px{};
+    std::size_t body_min_y_px{};
+    std::size_t body_max_x_px{};
+    std::size_t body_max_y_px{};
     float body_width_mm{};
     float body_height_mm{};
     float body_depth_mm{};
