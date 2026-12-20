@@ -79,6 +79,7 @@ struct UpperBodySkeleton {
     float mean_confidence{};
     float yaw_degrees{};
 
+    TrackedJoint head{TrackedPoint{TrackId::Head}};
     TrackedJoint spine_base{TrackedPoint{TrackId::SpineBase}};
     TrackedJoint spine_mid{TrackedPoint{TrackId::SpineMid}};
     TrackedJoint spine_shoulder{TrackedPoint{TrackId::SpineShoulder}};
