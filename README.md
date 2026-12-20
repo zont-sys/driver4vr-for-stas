@@ -31,20 +31,20 @@ python3 -m kinect_vr --source demo --duration 10 --udp 127.0.0.1:9000
 В `kinect-track` и GUI используется раздельный конвейер:
 
 ```text
-DepthPoseDetector (голова + две кисти)
+HybridDepthPoseDetector (голова/угол из CNN + кисти из depth blobs)
   → PointTracker (отдельные observed / predicted / lost и confidence)
   → BodySolver (плечи, локти через IK, позвоночник, таз, ноги)
   → PoseEstimate JSON / UDP
 ```
 
 - Предсказываются только измеряемые точки: голова, левая и правая кисть.
+  У каждой свой `state`, `confidence`, скорость и возраст последнего
+  наблюдения. Потеря кисти не обнуляет голову и вторую кисть.
 - Геометрический CPU-детектор использует Kinect DEPTH_MM: порог near/far
   относительно торса, 8-связные blob-компоненты, фильтр площади и привязку
   кистей к предыдущим областям. Это адаптация подхода из
   `kinect-hand-tracker-osc`, без openFrameworks/OpenCV и с сохранением
   метрических координат.
-  У каждой свой `state`, `confidence`, скорость и возраст последнего
-  наблюдения. Потеря кисти не обнуляет голову и вторую кисть.
 - После `--max-extrapolation-ms` точка становится `lost` с `confidence: 0`;
   бесконечной экстраполяции нет. Линейная и угловая скорость ограничены.
 - `BodySolver` помечает все математически рассчитанные суставы
@@ -82,19 +82,23 @@ DepthPoseDetector (голова + две кисти)
   (~0.47 МБ). Runtime не импортирует PyTorch: только NumPy на CPU (по
   умолчанию) или CuPy при явном `--compute cuda`. CUDA не выбирается
   автоматически.
-- `--detector auto` (по умолчанию) использует нейросеть, если файл весов
-  найден, иначе откатывается на геометрический baseline; `--detector
-  geometric` / `--detector neural` и `--model PATH` задают выбор явно.
+- `--detector auto` (по умолчанию) использует гибрид: CNN оценивает голову
+  и её quaternion, а depth-blob tracker определяет кисти; если веса не
+  найдены, включается геометрический baseline. `--detector hybrid`,
+  `geometric` или `neural` и `--model PATH` задают выбор явно.
+  Угол головы пока экспериментальный: веса обучены на синтетике, поэтому
+  реальная точность поворота головы требует проверки и дообучения на
+  датасете с Kinect depth и размеченной ориентацией.
 
 ```sh
 # live Kinect (depth medium mode, без RGB)
-python3 -m kinect_vr --source kinect-track --detector neural --frames 300
+python3 -m kinect_vr --source kinect-track --detector auto --frames 300
 
 # тот же детектор на CUDA (CuPy) — быстрее на GTX 1650, но только явно
-python3 -m kinect_vr --source kinect-track --detector neural --compute cuda --frames 300
+python3 -m kinect_vr --source kinect-track --detector auto --compute cuda --frames 300
 
 # веб-панель: выбор детектора и модели
-python3 -m kinect_vr --gui --detector neural
+python3 -m kinect_vr --gui --detector auto
 ```
 
 ### Обучение
