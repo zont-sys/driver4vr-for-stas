@@ -71,6 +71,9 @@ struct ReportStats {
     std::size_t head_profile{};
     std::size_t upper_body_frames{};
     std::size_t anatomical_side_frames{};
+    std::size_t upstream_detected_frames{};
+    std::size_t upstream_segmented_frames{};
+    std::size_t upstream_skeleton_frames{};
     std::size_t total_tracked_joints{};
     std::size_t total_inferred_joints{};
     double onlykinect_ms_total{};
@@ -127,6 +130,7 @@ ReportStats export_full_report(
            "hand0_confidence,hand1_x_px,hand1_y_px,hand1_x_m,hand1_y_m,hand1_z_m,"
            "hand1_confidence,upper_skeleton_valid,upstream_person_id,tracked_joints,"
            "inferred_joints,mean_joint_confidence,onlykinect_quality,onlykinect_ms,"
+           "upstream_detected_people,upstream_segmented_people,upstream_skeleton_count,selected_person_iou,"
            "spine_base_state,spine_base_x,spine_base_y,spine_base_z,spine_base_confidence,"
            "spine_mid_state,spine_mid_x,spine_mid_y,spine_mid_z,spine_mid_confidence,"
            "spine_shoulder_state,spine_shoulder_x,spine_shoulder_y,spine_shoulder_z,spine_shoulder_confidence,"
@@ -176,6 +180,9 @@ ReportStats export_full_report(
         if (result.head_profile_used) {
             ++stats.head_profile;
         }
+        if (result.upper_body.upstream_detected_people > 0) ++stats.upstream_detected_frames;
+        if (result.upper_body.upstream_segmented_people > 0) ++stats.upstream_segmented_frames;
+        if (result.upper_body.upstream_skeleton_count > 0) ++stats.upstream_skeleton_frames;
         if (result.upper_body.valid) {
             ++stats.upper_body_frames;
             stats.total_tracked_joints += static_cast<std::size_t>(
@@ -229,7 +236,11 @@ ReportStats export_full_report(
             << ',' << result.upper_body.inferred_joints
             << ',' << result.upper_body.mean_confidence
             << ',' << result.onlykinect_quality_level
-            << ',' << result.onlykinect_average_frame_ms;
+            << ',' << result.onlykinect_average_frame_ms
+            << ',' << result.upper_body.upstream_detected_people
+            << ',' << result.upper_body.upstream_segmented_people
+            << ',' << result.upper_body.upstream_skeleton_count
+            << ',' << result.upper_body.selected_person_iou;
         write_joint_columns(csv, result.upper_body.spine_base);
         write_joint_columns(csv, result.upper_body.spine_mid);
         write_joint_columns(csv, result.upper_body.spine_shoulder);
@@ -271,6 +282,12 @@ ReportStats export_full_report(
         100.0 * static_cast<double>(stats.anatomical_side_frames) / static_cast<double>(stats.frames);
     const double mean_onlykinect_ms = stats.frames == 0 ? 0.0 :
         stats.onlykinect_ms_total / static_cast<double>(stats.frames);
+    const double upstream_detected_rate = stats.frames == 0 ? 0.0 :
+        100.0 * static_cast<double>(stats.upstream_detected_frames) / static_cast<double>(stats.frames);
+    const double upstream_segmented_rate = stats.frames == 0 ? 0.0 :
+        100.0 * static_cast<double>(stats.upstream_segmented_frames) / static_cast<double>(stats.frames);
+    const double upstream_skeleton_rate = stats.frames == 0 ? 0.0 :
+        100.0 * static_cast<double>(stats.upstream_skeleton_frames) / static_cast<double>(stats.frames);
     const double mean_tracked_joints = stats.upper_body_frames == 0 ? 0.0 :
         static_cast<double>(stats.total_tracked_joints) /
         static_cast<double>(stats.upper_body_frames);
@@ -295,6 +312,12 @@ ReportStats export_full_report(
             << '/' << stats.frames << " (" << hands_rate << "%)\n"
             << "- Frames using 3D head profile: " << stats.head_profile
             << '/' << stats.frames << " (" << profile_rate << "%)\n"
+            << "- OnlyKinect detector person tracks present: " << stats.upstream_detected_frames
+            << '/' << stats.frames << " (" << upstream_detected_rate << "%)\\n"
+            << "- OnlyKinect body segmentation present: " << stats.upstream_segmented_frames
+            << '/' << stats.frames << " (" << upstream_segmented_rate << "%)\\n"
+            << "- OnlyKinect skeleton estimator returned a skeleton: " << stats.upstream_skeleton_frames
+            << '/' << stats.frames << " (" << upstream_skeleton_rate << "%)\\n"
             << "- OnlyKinect upper-body skeletons valid: " << stats.upper_body_frames
             << '/' << stats.frames << " (" << skeleton_rate << "%)\n"
             << "- Frames with stable anatomical arm chains: " << stats.anatomical_side_frames
