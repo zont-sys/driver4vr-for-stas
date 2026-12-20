@@ -13,6 +13,25 @@
 #include <vector>
 
 namespace {
+void write_pgm(const std::filesystem::path& path, std::size_t width, std::size_t height,
+               const std::vector<std::uint16_t>& pixels) {
+    if (pixels.size() != width * height) {
+        throw std::runtime_error("Invalid test PGM pixel count");
+    }
+    std::ofstream output(path, std::ios::binary);
+    if (!output) {
+        throw std::runtime_error("Could not create test PGM");
+    }
+    output << "P5\\n" << width << ' ' << height << "\\n10000\\n";
+    for (const auto pixel : pixels) {
+        output.put(static_cast<char>((pixel >> 8U) & 0xffU));
+        output.put(static_cast<char>(pixel & 0xffU));
+    }
+    if (!output) {
+        throw std::runtime_error("Could not write test PGM");
+    }
+}
+
 void require(bool condition, const std::string& message) {
     if (!condition) {
         throw std::runtime_error("Test failed: " + message);
