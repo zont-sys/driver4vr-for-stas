@@ -92,17 +92,10 @@ const Component2D* select_body_component(
     const auto minimum_area = std::max(config.min_body_area, relative_min_area);
 
     const Component2D* best = nullptr;
-    float best_score = 0.55F;
+    float best_score = 0.30F;
     for (const auto& component : components) {
-        if (component.area < minimum_area) {
-            continue;
-        }
-
-        // A body candidate must be fully inside the depth image. Components
-        // connected to an image edge are usually walls, floor or nearby clutter.
-        if (component.min_x == 0 || component.min_y == 0 ||
-            component.max_x + 1 >= frame_width ||
-            component.max_y + 1 >= frame_height) {
+        if (component.area < minimum_area ||
+            component.touches_left || component.touches_right) {
             continue;
         }
 
@@ -116,21 +109,54 @@ const Component2D* select_body_component(
         const float fill = static_cast<float>(component.area) /
                            (box_width * box_height);
 
-        if (width_fraction < 0.07F || height_fraction < 0.20F ||
-            aspect < 0.15F || aspect > 2.20F ||
-            fill < 0.06F || fill > 0.98F) {
+        // A person may be cropped by the top or bottom of the image. Only the
+        // horizontal borders are rejected here; the floor-relative dimensions
+        // decide whether the remaining 3D cluster is human-sized.
+        if (width_fraction < 0.06F || height_fraction < 0.18F ||
+            aspect < 0.12F || aspect > 2.40F ||
+            fill < 0.025F || fill > 1.05F) {
             continue;
         }
 
         const float area_fraction = static_cast<float>(
             static_cast<double>(component.area) / frame_area);
-        const float area_score = std::clamp(area_fraction / 0.16F, 0.0F, 1.0F);
-        const float height_score = std::clamp(height_fraction / 0.65F, 0.0F, 1.0F);
-        const float aspect_score = std::clamp(
-            1.0F - std::abs(aspect - 0.65F) / 1.55F, 0.0F, 1.0F);
-        const float fill_score = std::clamp((fill - 0.06F) / 0.55F, 0.0F, 1.0F);
-        const float score = 0.35F * area_score + 0.25F * height_score +
-                            0.20F * aspect_score + 0.20F * fill_score;
+        const float area_score = std::clamp(area_fraction / 0.11F, 0.0F, 1.0F);
+
+        float score = 0.0F;
+        if (component.floor_geometry_valid) {
+            const float body_width = component.physical_width_mm;
+            const float body_height = component.physical_height_mm;
+            const float body_depth = component.physical_depth_mm;
+            if (body_height < 800.0F || body_height > 2300.0F ||
+                body_width < 180.0F || body_width > 1000.0F ||
+                body_depth < 60.0F || body_depth > 1000.0F ||
+                component.max_height_above_floor_mm < 650.0F) {
+                continue;
+            }
+
+            const float height_score = std::clamp(
+                1.0F - std::abs(body_height - 1650.0F) / 1000.0F,
+                0.0F, 1.0F);
+            const float width_score = std::clamp(
+                1.0F - std::abs(body_width - 500.0F) / 700.0F,
+                0.0F, 1.0F);
+            const float depth_score = std::clamp(
+                1.0F - std::abs(body_depth - 400.0F) / 800.0F,
+                0.0F, 1.0F);
+            const float proximity_score = std::clamp(
+                1.0F - component.median_depth_mm / 4500.0F,
+                0.0F, 1.0F);
+            score = 0.35F * area_score + 0.23F * height_score +
+                    0.18F * width_score + 0.12F * depth_score +
+                    0.12F * proximity_score;
+        } else {
+            const float height_score = std::clamp(height_fraction / 0.65F, 0.0F, 1.0F);
+            const float aspect_score = std::clamp(
+                1.0F - std::abs(aspect - 0.65F) / 1.75F, 0.0F, 1.0F);
+            const float fill_score = std::clamp((fill - 0.025F) / 0.55F, 0.0F, 1.0F);
+            score = 0.45F * area_score + 0.25F * height_score +
+                    0.15F * aspect_score + 0.15F * fill_score;
+        }
 
         if (score > best_score) {
             best_score = score;
@@ -168,7 +194,7 @@ DepthAnchorDetector::DepthAnchorDetector(DepthAnchorConfig config)
 }
 
 DepthAnchorCandidates DepthAnchorDetector::detect(
-    const DepthFrame& frame, const CameraIntrinsics& intrinsics) const {
+    const DepthFrame& frame, const CameraIntrinsics& intrinsics) {
     if (!frame.valid()) {
         throw std::invalid_argument("Depth anchor detector received an invalid frame");
     }
@@ -180,7 +206,8 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     }
 
     DepthAnchorCandidates output;
-    const auto components = find_depth_components(frame, intrinsics, config_.segmentation);
+    const auto components = find_depth_components(
+        frame, intrinsics, config_.segmentation, &scene_model_);
     const auto* selected_body = select_body_component(
         components, frame.width, frame.height, config_);
     if (selected_body == nullptr) {
