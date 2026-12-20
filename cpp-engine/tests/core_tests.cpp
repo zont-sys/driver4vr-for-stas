@@ -235,25 +235,25 @@ int main() {
                 : 0.0F;
             return std::hypot(px - (ax + t * dx), py - (ay + t * dy));
         };
-        for (int y = 20; y <= 470; ++y) {
-            for (int x = 240; x <= 400; ++x) {
+        for (int y = 8; y <= 470; ++y) {
+            for (int x = 225; x <= 415; ++x) {
                 const bool head_pixel =
-                    ((x - 320) * (x - 320)) / 500.0F +
-                    ((y - 82) * (y - 82)) / 900.0F <= 1.0F;
-                const bool torso_pixel = x >= 294 && x <= 346 && y >= 112 && y <= 310;
+                    ((x - 320) * (x - 320)) / 720.0F +
+                    ((y - 78) * (y - 78)) / 1350.0F <= 1.0F;
+                const bool torso_pixel = x >= 280 && x <= 360 && y >= 96 && y <= 315;
                 const bool left_arm = distance_to_segment(
-                    static_cast<float>(x), static_cast<float>(y), 303.0F, 145.0F,
-                    258.0F, 35.0F) <= 8.0F;
+                    static_cast<float>(x), static_cast<float>(y), 286.0F, 145.0F,
+                    246.0F, 22.0F) <= 15.0F;
                 const bool right_arm = distance_to_segment(
-                    static_cast<float>(x), static_cast<float>(y), 337.0F, 145.0F,
-                    382.0F, 35.0F) <= 8.0F;
+                    static_cast<float>(x), static_cast<float>(y), 354.0F, 145.0F,
+                    394.0F, 22.0F) <= 15.0F;
                 const bool left_hand =
-                    ((x - 258) * (x - 258) + (y - 31) * (y - 31)) <= 100;
+                    ((x - 246) * (x - 246) + (y - 20) * (y - 20)) <= 180;
                 const bool right_hand =
-                    ((x - 382) * (x - 382) + (y - 31) * (y - 31)) <= 100;
+                    ((x - 394) * (x - 394) + (y - 20) * (y - 20)) <= 180;
                 const bool legs =
-                    (x >= 296 && x <= 314 && y >= 300) ||
-                    (x >= 326 && x <= 344 && y >= 300);
+                    (x >= 280 && x <= 315 && y >= 290) ||
+                    (x >= 325 && x <= 360 && y >= 290);
                 if (!(head_pixel || torso_pixel || left_arm || right_arm ||
                       left_hand || right_hand || legs)) {
                     continue;
@@ -277,7 +277,7 @@ int main() {
                       << component.max_x << ',' << component.max_y
                       << " size_mm=" << component.physical_width_mm << ','
                       << component.physical_height_mm << ',' << component.physical_depth_mm
-                      << " floor_max=" << component.max_height_above_floor_mm << '\\n';
+                      << " floor_max=" << component.max_height_above_floor_mm << "\\n";
         }
         DepthAnchorDetector scene_detector(anchor_config);
         const auto scene_anchors = scene_detector.detect(room_scene, room_intrinsics);
