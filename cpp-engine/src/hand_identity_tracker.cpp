@@ -16,10 +16,6 @@ double distance(Point3f left, Point3f right) noexcept {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-Point3f difference(Point3f left, Point3f right) noexcept {
-    return {left.x - right.x, left.y - right.y, left.z - right.z};
-}
-
 Point3f add_scaled(Point3f position, Point3f velocity, double seconds) noexcept {
     return {
         static_cast<float>(static_cast<double>(position.x) + velocity.x * seconds),
