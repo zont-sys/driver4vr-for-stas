@@ -10,6 +10,7 @@ Outputs:
   joint_heatmaps: [N, 21, 32, 32] spatial logits (head uses channel 0)
   joint_depth: [N, 21] depth offsets from proposal depth, in 250 mm units
   joint_visibility: [N, 21] visibility logits
+  head_rotation_6d: [N, 6] optional supervised head rotation
 
 The spatial decoder preserves landmark position. The model is a proposal refiner,
 not a full-frame person or hand detector.
@@ -21,7 +22,7 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-MODEL_VERSION = 2
+MODEL_VERSION = 3
 ROI_SIZE = 128
 INPUT_CHANNELS = 4
 HEATMAP_SIZE = 32
@@ -98,6 +99,12 @@ class CompactDepthRefiner(nn.Module):
         )
         self.depth_head = nn.Linear(64, JOINT_COUNT)
         self.visibility_head = nn.Linear(64, JOINT_COUNT)
+        self.head_rotation_head = nn.Linear(64, 6)
+        with torch.no_grad():
+            self.head_rotation_head.weight.zero_()
+            self.head_rotation_head.bias.copy_(
+                torch.tensor([1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+            )
 
     @staticmethod
     def _up(value: Tensor, reference: Tensor) -> Tensor:
@@ -126,7 +133,8 @@ class CompactDepthRefiner(nn.Module):
         features = self.regression(pooled)
         depth_offsets = self.depth_head(features)
         visibility_logits = self.visibility_head(features)
-        return heatmaps, depth_offsets, visibility_logits
+        head_rotation_6d = self.head_rotation_head(features)
+        return heatmaps, depth_offsets, visibility_logits, head_rotation_6d
 
 
 def softargmax_xy(heatmaps: Tensor, temperature: float = 6.0) -> Tensor:
@@ -145,7 +153,22 @@ def softargmax_xy(heatmaps: Tensor, temperature: float = 6.0) -> Tensor:
     return torch.stack((x, y), dim=-1)
 
 
-def parameter_count(model: nn.Module | None = None) -> int:
+def rotation_6d_to_matrix(value: Tensor) -> Tensor:
+    """Decode a continuous 6D rotation representation to a 3x3 row-basis matrix."""
+    if value.shape[-1] != 6:
+        raise ValueError("rotation representation must have 6 values")
+    first = F.normalize(value[..., 0:3], dim=-1, eps=1e-6)
+    second_raw = value[..., 3:6]
+    second = F.normalize(
+        second_raw - (first * second_raw).sum(dim=-1, keepdim=True) * first,
+        dim=-1,
+        eps=1e-6,
+    )
+    third = torch.cross(first, second, dim=-1)
+    return torch.stack((first, second, third), dim=-2)
+
+
+def parameter_count(model: nn.Module | None = None):
     network = model if model is not None else CompactDepthRefiner()
     return sum(parameter.numel() for parameter in network.parameters())
 
