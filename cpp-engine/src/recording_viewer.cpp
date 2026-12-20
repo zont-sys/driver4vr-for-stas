@@ -140,11 +140,13 @@ ReportStats export_full_report(
            "left_wrist_state,left_wrist_x,left_wrist_y,left_wrist_z,left_wrist_confidence,"
            "left_hand_state,left_hand_x,left_hand_y,left_hand_z,left_hand_confidence,"
            "left_hand_tip_state,left_hand_tip_x,left_hand_tip_y,left_hand_tip_z,left_hand_tip_confidence,"
+           "left_thumb_state,left_thumb_x,left_thumb_y,left_thumb_z,left_thumb_confidence,"
            "right_shoulder_state,right_shoulder_x,right_shoulder_y,right_shoulder_z,right_shoulder_confidence,"
            "right_elbow_state,right_elbow_x,right_elbow_y,right_elbow_z,right_elbow_confidence,"
            "right_wrist_state,right_wrist_x,right_wrist_y,right_wrist_z,right_wrist_confidence,"
            "right_hand_state,right_hand_x,right_hand_y,right_hand_z,right_hand_confidence,"
-           "right_hand_tip_state,right_hand_tip_x,right_hand_tip_y,right_hand_tip_z,right_hand_tip_confidence\n";
+           "right_hand_tip_state,right_hand_tip_x,right_hand_tip_y,right_hand_tip_z,right_hand_tip_confidence,"
+           "right_thumb_state,right_thumb_x,right_thumb_y,right_thumb_z,right_thumb_confidence\n";
     csv << std::fixed << std::setprecision(4);
 
     ReportStats stats;
@@ -250,11 +252,13 @@ ReportStats export_full_report(
         write_joint_columns(csv, result.upper_body.left_wrist);
         write_joint_columns(csv, result.upper_body.left_hand);
         write_joint_columns(csv, result.upper_body.left_hand_tip);
+        write_joint_columns(csv, result.upper_body.left_thumb);
         write_joint_columns(csv, result.upper_body.right_shoulder);
         write_joint_columns(csv, result.upper_body.right_elbow);
         write_joint_columns(csv, result.upper_body.right_wrist);
         write_joint_columns(csv, result.upper_body.right_hand);
         write_joint_columns(csv, result.upper_body.right_hand_tip);
+        write_joint_columns(csv, result.upper_body.right_thumb);
         csv << '\n';
 
         if (!csv) {
