@@ -260,7 +260,11 @@ HandTrackingResult HandIdentityTracker::update(
         const auto& candidate = unordered_candidates[static_cast<std::size_t>(assignment[0])];
         result.left_hand = left_filter_.update(
             candidate.position_m, candidate.confidence, timestamp_ns);
-        record_observation(memory_[0], candidate.position_m, timestamp_ns);
+        if (result.left_hand.state == TrackingState::Observed) {
+            record_observation(memory_[0], candidate.position_m, timestamp_ns);
+        } else {
+            ambiguous = true;
+        }
     } else {
         result.left_hand = left_filter_.miss(timestamp_ns);
     }
@@ -269,7 +273,11 @@ HandTrackingResult HandIdentityTracker::update(
         const auto& candidate = unordered_candidates[static_cast<std::size_t>(assignment[1])];
         result.right_hand = right_filter_.update(
             candidate.position_m, candidate.confidence, timestamp_ns);
-        record_observation(memory_[1], candidate.position_m, timestamp_ns);
+        if (result.right_hand.state == TrackingState::Observed) {
+            record_observation(memory_[1], candidate.position_m, timestamp_ns);
+        } else {
+            ambiguous = true;
+        }
     } else {
         result.right_hand = right_filter_.miss(timestamp_ns);
     }
