@@ -40,6 +40,12 @@ public:
 
     void reset() noexcept;
     [[nodiscard]] bool calibrated() const noexcept { return calibrated_; }
+    // Camera X is negative on the image-left side. The sign is captured from
+    // the user's explicit anatomical LEFT/RIGHT calibration, never inferred
+    // from a single frame.
+    [[nodiscard]] bool anatomical_left_is_camera_left() const noexcept {
+        return calibrated_ && anatomical_left_camera_left_;
+    }
 
 private:
     struct TrackMemory {
@@ -60,6 +66,7 @@ private:
     TemporalPointTracker right_filter_;
     std::array<TrackMemory, 2> memory_{};
     bool calibrated_{false};
+    bool anatomical_left_camera_left_{true};
     bool has_timestamp_{false};
     TimestampNs last_timestamp_ns_{0};
 };
