@@ -239,8 +239,9 @@ int main() {
             for (int x = 225; x <= 415; ++x) {
                 const bool head_pixel =
                     ((x - 320) * (x - 320)) / 720.0F +
-                    ((y - 78) * (y - 78)) / 1350.0F <= 1.0F;
-                const bool torso_pixel = x >= 280 && x <= 360 && y >= 96 && y <= 315;
+                    ((y - 62) * (y - 62)) / 900.0F <= 1.0F;
+                const bool neck_pixel = x >= 306 && x <= 334 && y >= 90 && y <= 136;
+                const bool torso_pixel = x >= 280 && x <= 360 && y >= 130 && y <= 315;
                 const bool left_arm = distance_to_segment(
                     static_cast<float>(x), static_cast<float>(y), 286.0F, 145.0F,
                     246.0F, 22.0F) <= 15.0F;
@@ -254,7 +255,7 @@ int main() {
                 const bool legs =
                     (x >= 280 && x <= 315 && y >= 290) ||
                     (x >= 325 && x <= 360 && y >= 290);
-                if (!(head_pixel || torso_pixel || left_arm || right_arm ||
+                if (!(head_pixel || neck_pixel || torso_pixel || left_arm || right_arm ||
                       left_hand || right_hand || legs)) {
                     continue;
                 }
