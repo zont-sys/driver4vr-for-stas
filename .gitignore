@@ -8,6 +8,7 @@ __pycache__/
 
 # Captured Kinect depth recordings (local datasets)
 recordings/
+recording-reports/
 
 # CMake / native build output
 build/
