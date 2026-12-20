@@ -11,7 +11,7 @@ These projects inform the maintained native implementation. They are references,
 
 ## Geometry and tracking references
 
-- [OnlyKinect](https://github.com/Adixqa/OnlyKinect) — MIT-licensed C++ reference for Kinect v1/v2. Selected ideas implemented in our detector: sampled depth back-projection to 3D, RANSAC floor and plausible wall-plane estimation, room-plane filtering, depth-adaptive 3D clustering, physical component dimensions and head vertical-profile analysis (head cap / neck / shoulder transition). Its hand-state measurement relies on wrist/forearm direction after skeleton estimation; it is not a standalone full-frame hand detector. We do not import its full skeleton solver or persistent CUDA clustering path. Preserve the MIT notice if copying source code rather than reimplementing ideas.
+- [OnlyKinect](https://github.com/Adixqa/OnlyKinect) — MIT-licensed C++ reference for Kinect v1/v2. The Driver4VR geometry detector uses selected ideas (sampled depth back-projection, RANSAC room planes, depth-adaptive 3D clustering, physical component dimensions and head vertical-profile analysis). Separately, Driver4VR vendors the CPU-only upstream `HumanoidDetector` and `SkeletonEstimator` for upper-body fitting; this is actual imported code, not an original Driver4VR implementation. The persistent CUDA path and upstream capture/GUI backends are not used. Exact file-level comparison and pinned revision are recorded in [CODE_PROVENANCE.md](CODE_PROVENANCE.md).
 - [Skeltrack C++](https://github.com/mdgomes/skeltrack) — historical depth-only skeleton algorithm. Possible ideas for later evaluation: select a foreground component around a calibrated/focus point, build a reduced 3D depth graph and use geodesic distances with torso/shoulder geometry. The repository dates to 2013 and warns that optimization is not guaranteed. It is not a runtime dependency.
 - [HandTracker_KinectV1](https://github.com/jonasfehr/HandTracker_KinectV1) — historical Kinect v1 palm/contour and depth-geometry ideas. Port algorithms selectively rather than importing its legacy framework stack.
 - [clovistessier/kinect-hand-tracker-osc](https://github.com/clovistessier/kinect-hand-tracker-osc) — historical depth blob segmentation and temporal region-association reference from the archived Python prototype; not a dependency of the native engine.
@@ -36,3 +36,8 @@ Datasets researched during the archived Python prototype are listed in [legacy/D
 - [ONNX Runtime CUDA Execution Provider](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html) — official GPU memory options. A CUDA arena limit is not a hard cap on total GPU memory use, so the GTX 1650 4 GB budget must be measured at runtime rather than inferred from `cuda_mem_limit`.
 
 These references are candidates for controlled experiments, not evidence that their methods work on our Kinect v1 data. Before integration, check camera generation, sensor mode, coordinate conventions, dependencies, licence, and held-out recording results.
+
+
+## Code origin and licensing audit
+
+See [CODE_PROVENANCE.md](CODE_PROVENANCE.md) for verified upstream revisions, byte-for-byte comparisons, license notes, unresolved redistribution questions, and the required review procedure for future changes.
