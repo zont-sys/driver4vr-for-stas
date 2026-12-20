@@ -96,6 +96,26 @@ The existing geometry detector remains responsible for fast full-frame person/he
 
 Это положительные примеры с широкими допустимыми диапазонами физических габаритов, а не точная анатомическая разметка. Показатель двух кандидатов означает наличие двух геометрических proposals, не подтверждает, что точки совпали с центрами ладоней. LEFT/RIGHT correctness, координатная ошибка и устойчивость при crossing пока не имеют ground-truth оценки.
 
+Дополнительная проверка конечных semantic tracks из C++ report artifact (GitHub Actions, commit 29636cf8):
+- Голова: observed 712/732, predicted 20/732, lost 0/732.
+- Левая кисть: observed 702/732, predicted 26/732, lost 4/732.
+- Правая кисть: observed 687/732, predicted 41/732, lost 4/732.
+- Во всех семи кадрах без geometry person selection OnlyKinect всё равно вернул валидный upper-body skeleton; обе кисти были observed с confidence примерно 0.82–0.87. Значит, эти семь кадров — пропуски geometry proposals, а не полная потеря семантических кистей.
+- Четыре кадра с lost для обеих кистей: первые три кадра без валидного OnlyKinect skeleton и depth_000566.pgm, где геометрические proposals есть, но скелетные hand points потеряны. Этот последний кадр требует отдельного анализа fallback/identity.
+
+### Измеренная стоимость стадий на GitHub Actions runner
+
+| Стадия | Mean, ms | p50, ms | p95, ms | p99, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Depth anchor detector | 5.07 | 4.53 | 8.98 | 10.16 |
+| OnlyKinect input conversion | 0.039 | 0.035 | 0.050 | 0.061 |
+| OnlyKinect full-frame detector | 2.30 | 1.97 | 3.70 | 4.53 |
+| OnlyKinect skeleton estimator | 5.91 | 2.76 | 15.67 | 16.98 |
+| Complete OnlyKinect adapter | 8.25 | 5.46 | 18.27 | 19.63 |
+| Complete tracking pipeline | 13.32 | 10.99 | 23.42 | 26.38 |
+
+Это CI-runner baseline, а не измерение на целевом i5 пользователя. Он показывает, что второй full-frame detector имеет измеримую стоимость около 2.3 ms mean, а estimator — заметный разброс latency; оптимизировать их следует только после профилирования на целевом устройстве и проверки качества.
+
 ## Offline GUI и отчёт по каждому кадру
 
 - [x] Добавлен C++ OpenCV recording viewer, работающий без подключённого Kinect и без инициализации libfreenect.
