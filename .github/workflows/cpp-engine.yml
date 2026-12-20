@@ -5,6 +5,7 @@ on:
     paths:
       - "cpp-engine/**"
       - "third_party/libfreenect/**"
+      - "third_party/onlykinect/**"
       - "recordings/**"
       - "tools/verify_person_recordings.py"
       - "tools/validate_landmark_annotations.py"
@@ -15,6 +16,7 @@ on:
     paths:
       - "cpp-engine/**"
       - "third_party/libfreenect/**"
+      - "third_party/onlykinect/**"
       - "recordings/**"
       - "tools/verify_person_recordings.py"
       - "tools/validate_landmark_annotations.py"
