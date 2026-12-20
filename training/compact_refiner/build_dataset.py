@@ -603,7 +603,7 @@ def main() -> int:
     metadata_path.write_text(
         json.dumps(
             {
-                "format_version": 2,
+                "format_version": 3,
                 "input_channels": INPUT_CHANNELS,
                 "roi_size": ROI_SIZE,
                 "heatmap_size": 32,
