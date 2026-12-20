@@ -83,7 +83,7 @@ On platforms without the live Linux viewer dependencies, the dependency-free cor
 
 ## Tracking result contract and temporal filter
 
-The shared result type is in \`include/driver4vr/tracking_types.hpp\`. A \`TrackedPoint\` carries a semantic ID (\`head\`, \`left_hand\`, \`right_hand\`), camera-space XYZ in metres, position confidence, monotonic timestamp in nanoseconds, and state (\`observed\`, \`predicted\`, \`lost\`). \`TrackedHead\` keeps optional orientation and orientation confidence separate from head-position confidence; no orientation is claimed unless a valid quaternion and confidence are supplied.
+The shared result type is in \`include/driver4vr/tracking_types.hpp\`. A \`TrackedPoint\` carries a semantic ID (\`head\`, \`left_hand\`, \`right_hand\`), Kinect optical camera-space XYZ in metres (+X right, +Y down, +Z forward), position confidence, monotonic timestamp in nanoseconds, and state (\`observed\`, \`predicted\`, \`lost\`). \`TrackedHead\` keeps optional orientation and orientation confidence separate from head-position confidence; no orientation is claimed unless a valid quaternion and confidence are supplied.
 
 \`TemporalPointTracker\` filters one already-identified semantic track. It uses a timestamp-aware One Euro filter, speed-limited short-term prediction, exponential confidence decay, a bounded prediction horizon, and a distance/velocity gate for implausible measurement jumps. It does not discover candidates or decide which hand is anatomically left/right. Create one tracker per semantic ID after identity has been established by a separate association stage.
 
