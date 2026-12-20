@@ -140,7 +140,7 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     const float base_center_y = (static_cast<float>(base_body.min_y) +
                                  static_cast<float>(base_body.max_y)) * 0.5F;
     const float attach_margin_x = std::max(60.0F, base_width * 0.75F);
-    const float attach_margin_y = std::max(40.0F, base_height * 0.25F);
+    const float attach_margin_y = std::max(60.0F, base_height * 0.40F);
     const std::size_t max_attached_area = std::max(
         config_.min_hand_pixels * 16U,
         static_cast<std::size_t>(static_cast<double>(base_body.area) * 0.75));
