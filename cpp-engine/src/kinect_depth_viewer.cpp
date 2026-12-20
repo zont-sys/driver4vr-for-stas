@@ -1,3 +1,4 @@
+#include "driver4vr/camera_calibration.hpp"
 #include "driver4vr/depth_frame.hpp"
 
 #include <libfreenect.h>
@@ -123,6 +124,36 @@ private:
         self->has_frame_ = true;
     }
 
+    driver4vr::CameraIntrinsics query_device_intrinsics() const {
+        constexpr int reference_depth_mm = 1000;
+        constexpr int sample_offset_px = 100;
+        double right_x_mm = 0.0;
+        double right_y_mm = 0.0;
+        double lower_x_mm = 0.0;
+        double lower_y_mm = 0.0;
+
+        // libfreenect uses the Kinect's factory registration/zero-plane calibration.
+        freenect_camera_to_world(device_, 320 + sample_offset_px, 240,
+                                 reference_depth_mm, &right_x_mm, &right_y_mm);
+        freenect_camera_to_world(device_, 320, 240 + sample_offset_px,
+                                 reference_depth_mm, &lower_x_mm, &lower_y_mm);
+
+        if (!std::isfinite(right_x_mm) || !std::isfinite(lower_y_mm) ||
+            right_x_mm <= 0.0 || lower_y_mm <= 0.0) {
+            throw std::runtime_error("Kinect factory calibration returned invalid camera coordinates.");
+        }
+
+        const double fx = static_cast<double>(sample_offset_px * reference_depth_mm) / right_x_mm;
+        const double fy = static_cast<double>(sample_offset_px * reference_depth_mm) / lower_y_mm;
+        driver4vr::CameraIntrinsics result{
+            static_cast<float>(fx), static_cast<float>(fy), 320.0F, 240.0F
+        };
+        if (!driver4vr::valid_camera_intrinsics(result)) {
+            throw std::runtime_error("Could not derive valid depth-camera intrinsics from libfreenect.");
+        }
+        return result;
+    }
+
     void initialize() {
         if (options_.max_depth_mm <= options_.min_depth_mm) {
             throw std::invalid_argument("Maximum depth must be greater than minimum depth.");
@@ -169,10 +200,16 @@ private:
         }
         streaming_ = true;
 
+        intrinsics_ = query_device_intrinsics();
         const auto epoch_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
         session_directory_ = std::filesystem::path("recordings") /
             ("kinect-" + std::to_string(epoch_ms));
+        std::filesystem::create_directories(session_directory_);
+        driver4vr::save_camera_intrinsics(session_directory_ / "camera_intrinsics.txt", intrinsics_);
+        std::cout << "Kinect intrinsics saved: fx=" << intrinsics_.fx
+                  << ", fy=" << intrinsics_.fy << ", cx=" << intrinsics_.cx
+                  << ", cy=" << intrinsics_.cy << '\\n';
     }
 
     void close() noexcept {
@@ -270,6 +307,7 @@ private:
     }
 
     ViewerOptions options_;
+    driver4vr::CameraIntrinsics intrinsics_{};
     freenect_context* context_{nullptr};
     freenect_device* device_{nullptr};
     freenect_frame_mode mode_{};
