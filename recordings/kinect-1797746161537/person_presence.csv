@@ -1,0 +1,4 @@
+filename,expected_person,min_width_mm,max_width_mm,min_height_mm,max_height_mm,min_depth_mm,max_depth_mm
+depth_000001.pgm,true,350,900,1000,1900,100,1000
+depth_000366.pgm,true,350,900,1000,1900,100,1000
+depth_000732.pgm,true,350,900,1000,1900,100,1000
