@@ -20,14 +20,14 @@ struct AnchorCandidate {
 };
 
 struct DepthAnchorConfig {
-    SegmentationConfig segmentation{350, 4500, 1, 200000};
+    SegmentationConfig segmentation{350, 4500, 1, 307200};
     std::size_t min_body_area{500};
     std::size_t min_head_pixels{20};
     std::size_t min_hand_pixels{8};
     std::size_t max_hand_candidates{2};
-    float head_top_fraction{0.32F};
+    float head_top_fraction{0.26F};
     float head_half_width_fraction{0.22F};
-    float head_exclusion_half_width_fraction{0.15F};
+    float head_exclusion_half_width_fraction{0.18F};
     float hand_bottom_fraction{0.88F};
     float hand_patch_radius_fraction{0.035F};
     float hand_nms_radius_fraction{0.10F};
