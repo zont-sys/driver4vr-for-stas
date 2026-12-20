@@ -9,6 +9,13 @@
 
 namespace driver4vr {
 
+struct OnlyKinectTimingBreakdown {
+    float input_conversion_ms{};
+    float detector_ms{};
+    float estimator_ms{};
+    float total_ms{};
+};
+
 // CPU-only adapter around the depth segmentation and 3D skeleton estimator
 // vendored from OnlyKinect. The PImpl keeps upstream global types out of the
 // public Driver4VR headers.
@@ -35,6 +42,7 @@ public:
     void reset() noexcept;
     [[nodiscard]] float average_frame_ms() const noexcept;
     [[nodiscard]] int quality_level() const noexcept;
+    [[nodiscard]] OnlyKinectTimingBreakdown timings() const noexcept;
 
 private:
     struct Impl;
