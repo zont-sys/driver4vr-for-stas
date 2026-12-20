@@ -99,7 +99,7 @@
    - Reject background components and invalid depth; expose a confidence score and an explicit lost state.
    - Validate head position first. Treat yaw/pitch/roll as unavailable or low-confidence until a separate estimator is validated on real labelled Kinect recordings.
 
-2. [x] **Detect both hands, including hands raised above the head — unordered candidate baseline implemented.** The detector searches silhouette boundary extremities over the full usable vertical range and returns up to two candidates without assigning anatomical IDs. [ ] Validate hands near the face/torso, bent elbows, hands directly overhead, and partial occlusions on real recordings.
+2. [x] **Detect both hands, including hands raised above the head — unordered candidate baseline implemented.** The detector merges nearby depth-compatible arm components, searches silhouette boundary extremities over the full usable vertical range, and returns up to two candidates without assigning anatomical IDs. [ ] Validate hands near the face/torso, bent elbows, hands directly overhead, and partial occlusions on real recordings.
    - Search the full valid body workspace; do not clip the hand search region below the head or assume hands must remain at shoulder height.
    - Detect left and right hand candidates independently of their final anatomical identity. Use depth segmentation, contours/shape and local arm/wrist context.
    - Handle partial occlusion, hands near the face, hands near the torso, and hands leaving/re-entering the field of view.
