@@ -365,6 +365,9 @@ int main() {
             {candidate(-0.25F), candidate(0.25F)}, 2'433'000'001ULL);
         require(post_loss_candidates.identity_ambiguous,
                 "identity should not be guessed after both tracks have expired");
+        require(post_loss_candidates.left_hand.state == TrackingState::Lost &&
+                post_loss_candidates.right_hand.state == TrackingState::Lost,
+                "expired hand tracks must stay lost until explicit recalibration");
 
         hand_identity.calibrate(
             Point3f{-0.25F, 0.0F, 1.5F},

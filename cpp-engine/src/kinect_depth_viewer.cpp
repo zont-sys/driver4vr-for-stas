@@ -3,6 +3,7 @@
 #include "driver4vr/depth_tracking_pipeline.hpp"
 
 #include <libfreenect.h>
+#include <libfreenect_registration.h>
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgproc.hpp>
 

@@ -249,6 +249,10 @@ HandTrackingResult HandIdentityTracker::update(
         } else {
             ambiguous = true;
         }
+    } else {
+        // Both calibrated tracks have exceeded their prediction horizon.
+        // New detections cannot be assigned safely until the user recalibrates.
+        ambiguous = true;
     }
 
     HandTrackingResult result;
