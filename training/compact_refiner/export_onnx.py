@@ -51,12 +51,15 @@ def main() -> int:
         dummy,
         args.output,
         input_names=["roi"],
-        output_names=["joint_heatmaps", "joint_depth", "joint_visibility"],
+        output_names=[
+            "joint_heatmaps", "joint_depth", "joint_visibility", "head_rotation_6d"
+        ],
         dynamic_axes={
             "roi": {0: "roi_batch"},
             "joint_heatmaps": {0: "roi_batch"},
             "joint_depth": {0: "roi_batch"},
             "joint_visibility": {0: "roi_batch"},
+            "head_rotation_6d": {0: "roi_batch"},
         },
         opset_version=17,
         do_constant_folding=True,
@@ -78,6 +81,7 @@ def main() -> int:
             "joint_heatmaps": ["N", JOINT_COUNT, HEATMAP_SIZE, HEATMAP_SIZE],
             "joint_depth": ["N", JOINT_COUNT],
             "joint_visibility": ["N", JOINT_COUNT],
+            "head_rotation_6d": ["N", 6],
         },
         "depth_scale_mm": DEPTH_SCALE_MM,
         "task_joint_semantics": {
@@ -88,9 +92,14 @@ def main() -> int:
             "softmax over each heatmap; expected x/y in [0,1] ROI coordinates; "
             "depth_mm = proposal_depth_mm + joint_depth * depth_scale_mm"
         ),
-        "head_orientation": (
-            "not trained or exported; landmarks.csv contains no head rotation labels"
-        ),
+        "head_orientation": {
+            "output": "head_rotation_6d; 6D continuous rotation representation",
+            "trained": int(
+                payload.get("training_config", {}).get("head_pose_label_count", 0)
+            ) > 0,
+            "source": "head_pose.csv",
+            "convention": "Rz(roll) @ Ry(yaw) @ Rx(pitch), +X right, +Y down, +Z forward",
+        },
         "checkpoint_epoch": int(payload.get("epoch", -1)),
     }
     metadata_path = args.output.with_suffix(".json")
@@ -119,7 +128,10 @@ def main() -> int:
             )
             actual = session.run(None, {"roi": sample})
             for name, left, right in zip(
-                ("joint_heatmaps", "joint_depth", "joint_visibility"),
+                (
+                    "joint_heatmaps", "joint_depth", "joint_visibility",
+                    "head_rotation_6d",
+                ),
                 expected,
                 actual,
             ):
