@@ -1,0 +1,20 @@
+name: Kinect archive annotation audit
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Inspect committed recording archive
+        run: |
+          python3 tools/inspect_kinect_archive.py \
+            recordings/kinect-1797746161537.zip
