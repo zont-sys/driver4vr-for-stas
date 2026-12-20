@@ -519,6 +519,11 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     std::size_t body_min_y = base_body.min_y;
     std::size_t body_max_y = base_body.max_y;
     output.body_area = base_body.area;
+    output.body_bounds_valid = true;
+    output.body_min_x_px = body_min_x;
+    output.body_min_y_px = body_min_y;
+    output.body_max_x_px = body_max_x;
+    output.body_max_y_px = body_max_y;
     output.body_width_mm = base_body.physical_width_mm;
     output.body_height_mm = base_body.physical_height_mm;
     output.body_depth_mm = base_body.physical_depth_mm;
