@@ -61,8 +61,13 @@ std::vector<Component2D> find_depth_components(
             const float z=static_cast<float>(*middle)/1000.0F;
             const float cx=static_cast<float>(sum_x/static_cast<double>(area));
             const float cy=static_cast<float>(sum_y/static_cast<double>(area));
-            result.push_back(Component2D{area,min_x,min_y,max_x,max_y,cx,cy,static_cast<float>(*middle),
-                Point3f{(cx-intrinsics.cx)*z/intrinsics.fx,(cy-intrinsics.cy)*z/intrinsics.fy,z}});
+            Component2D component{
+                area, min_x, min_y, max_x, max_y, cx, cy, static_cast<float>(*middle),
+                Point3f{(cx-intrinsics.cx)*z/intrinsics.fx,
+                        (cy-intrinsics.cy)*z/intrinsics.fy,z},
+                queue
+            };
+            result.push_back(std::move(component));
         }
     }
     std::sort(result.begin(),result.end(),[](const auto& a,const auto& b){ return a.area>b.area; });
