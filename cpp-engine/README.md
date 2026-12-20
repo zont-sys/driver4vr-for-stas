@@ -17,7 +17,7 @@ This directory contains the only maintained Driver4VR runtime. The previous Pyth
 - Bounded prediction, confidence decay, outlier rejection and short-gap reacquisition.
 - Integrated DepthTrackingPipeline used by the live viewer and offline inspector.
 
-These are implementation baselines, not a claim of production tracking accuracy. Real Kinect recordings are still required to validate the detector, calibration, hand crossings, occlusions, jitter and latency.
+These are implementation baselines, not a claim of production tracking accuracy. Real Kinect recordings are still required to validate the detector, calibration, hand crossings, occlusions, jitter and latency. Moving Python into legacy/ archives the old application; it does not mean all former features are already ported. Native JSON/UDP output, configuration UI, optional ONNX models, Windows capture, and BodySolver/IK remain separate C++ tasks tracked in PLAN.md.
 
 ## Hybrid architecture
 
