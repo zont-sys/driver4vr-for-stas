@@ -48,10 +48,11 @@ public:
 
     [[nodiscard]] DepthAnchorCandidates detect(
         const DepthFrame& frame,
-        const CameraIntrinsics& intrinsics) const;
+        const CameraIntrinsics& intrinsics);
 
 private:
     DepthAnchorConfig config_;
+    DepthSceneModel scene_model_;
 };
 
 } // namespace driver4vr
