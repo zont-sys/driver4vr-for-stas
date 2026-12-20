@@ -228,6 +228,7 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     proposals.reserve(config_.max_hand_candidates);
     std::vector<PixelSample> patch;
     patch.reserve(128);
+    const float body_top = head_top;
     const float torso_center_y = body_top + body_height * 0.50F;
     const float bottom_limit = body_top + body_height * config_.hand_bottom_fraction;
     const float head_exclusion = body_width * config_.head_exclusion_half_width_fraction;
