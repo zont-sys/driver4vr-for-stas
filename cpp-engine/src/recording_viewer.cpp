@@ -464,6 +464,15 @@ public:
             } else if (head_pose_mode_ && key == ']') {
                 adjust_current_head_pose(5.0F);
                 dirty = true;
+            } else if (head_pose_mode_ && key == '0') {
+                (void)ensure_current_head_pose();
+                try {
+                    save_head_pose_annotations();
+                    status_message_ = "Saved current head pose values";
+                } catch (const std::exception& error) {
+                    status_message_ = std::string("Head pose save failed: ") + error.what();
+                }
+                dirty = true;
             } else if (head_pose_mode_ && (key == 'c' || key == 'C')) {
                 clear_current_head_pose();
                 dirty = true;
