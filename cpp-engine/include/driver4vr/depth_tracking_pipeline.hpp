@@ -2,6 +2,7 @@
 
 #include "driver4vr/depth_anchor_detector.hpp"
 #include "driver4vr/hand_identity_tracker.hpp"
+#include "driver4vr/onlykinect_skeleton_adapter.hpp"
 #include "driver4vr/tracking_types.hpp"
 
 #include <cstddef>
@@ -21,7 +22,9 @@ struct DepthTrackingFrame {
     TrackedPoint left_hand{TrackId::LeftHand};
     TrackedPoint right_hand{TrackId::RightHand};
     UpperBodySkeleton upper_body{};
-    bool hand_identity_calibrated{false};
+    bool hand_identity_available{false};
+    int onlykinect_quality_level{};
+    float onlykinect_average_frame_ms{};
     bool body_found{false};
     std::size_t body_area{};
     bool body_size_valid{false};
@@ -67,10 +70,8 @@ private:
     DepthAnchorConfig detection_config_;
     DepthAnchorDetector detector_;
     TemporalPointTracker head_filter_;
-    TemporalPointTracker left_shoulder_filter_;
-    TemporalPointTracker right_shoulder_filter_;
-    TemporalPointTracker neck_filter_;
     HandIdentityTracker hand_tracker_;
+    OnlyKinectSkeletonAdapter onlykinect_skeleton_;
 };
 
 } // namespace driver4vr
