@@ -71,6 +71,14 @@ The hand layout uses 21 points: wrist at index 0, thumb at 1–4, index at 5–8
 
 The CSV is a long-form annotation file with one row per labelled landmark and frame. It contains no automatic pseudo-labels. Existing labels are loaded on startup and are preserved when adding points to other frames. Only inspected frames should be labelled; do not mark a detector miss as a negative human example. The root `.gitignore` allows `landmarks.csv` and `person_presence.csv` to be committed while keeping raw recording payloads ignored.
 
+Validate the file before using it for training:
+
+```sh
+python3 tools/validate_landmark_annotations.py recordings/kinect-1797746161537
+```
+
+The validator checks frame references, bounds, duplicate labels, visibility states and 3D fields; it also reports how many frames have complete 21-point hands. Add `--require-complete-hands` once the selected frames have both hands fully annotated. CI runs this validator for every committed `landmarks.csv`.
+
 For headless export, without opening OpenCV GUI:
 
     ./build/cpp-recording-viewer/driver4vr_recording_viewer \
