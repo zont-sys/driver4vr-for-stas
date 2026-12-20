@@ -1,9 +1,9 @@
 """Detector selection shared by the CLI and the browser GUI.
 
-``geometric`` is the dependency-free baseline, ``neural`` is the compact
-depth-only CNN (NumPy runtime, optional CuPy), and ``auto`` uses the neural
-detector when its weights file is present and falls back to the baseline
-otherwise.  CUDA is never selected implicitly: ``backend="auto"`` maps to CPU.
+``geometric`` is the depth-only baseline, ``neural`` is the compact CNN,
+and ``hybrid`` combines neural head orientation with depth-blob hands.
+``auto`` prefers the hybrid when weights exist and otherwise uses geometric.
+CUDA is never selected implicitly: ``backend="auto"`` maps to CPU.
 """
 
 from __future__ import annotations
