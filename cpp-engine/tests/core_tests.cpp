@@ -1,9 +1,12 @@
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
+#include "driver4vr/pgm_sequence.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -79,6 +82,69 @@ int main() {
             rejected_bad_config = true;
         }
         require(rejected_bad_config, "invalid segmentation configuration should be rejected");
+
+        const auto sequence_dir =
+            std::filesystem::temp_directory_path() / "driver4vr_pgm_sequence_tests";
+        std::filesystem::remove_all(sequence_dir);
+        std::filesystem::create_directories(sequence_dir);
+        write_pgm(sequence_dir / "depth_000002.pgm", 2, 2, {2000, 2001, 2002, 2003});
+        write_pgm(sequence_dir / "depth_000001.pgm", 2, 2, {1000, 1001, 1002, 1003});
+        {
+            std::ofstream ignored(sequence_dir / "notes.txt");
+            ignored << "not a depth frame";
+        }
+
+        PgmSequenceSource sequence(sequence_dir);
+        require(sequence.frame_count() == 2, "sequence source should ignore non-PGM files");
+        const auto sequence_frame_1 = sequence.next();
+        require(sequence_frame_1.has_value(), "first sequence frame should be available");
+        require(sequence_frame_1->at(0, 0) == 1000, "sequence should sort zero-padded filenames");
+        require(sequence.current_path().filename() == "depth_000001.pgm",
+                "sequence should expose the current source filename");
+        const auto sequence_frame_2 = sequence.next();
+        require(sequence_frame_2.has_value() && sequence_frame_2->at(0, 0) == 2000,
+                "second sequence frame should be decoded as 16-bit millimetres");
+        require(!sequence.next().has_value(), "non-looping sequence should stop at EOF");
+        require(sequence.frames_read() == 2, "sequence frame count should reflect delivered frames");
+
+        sequence.rewind();
+        require(sequence.frames_read() == 0 && sequence.current_path().empty(),
+                "rewind should reset playback position and metadata");
+        require(sequence.next().has_value(), "rewound sequence should replay from the first frame");
+
+        PgmSequenceSource looping_sequence(sequence_dir, true);
+        require(looping_sequence.next().has_value(), "looping sequence first frame");
+        require(looping_sequence.next().has_value(), "looping sequence second frame");
+        const auto looped_frame = looping_sequence.next();
+        require(looped_frame.has_value() && looped_frame->at(0, 0) == 1000,
+                "looping sequence should restart deterministically at EOF");
+
+        const auto bad_sequence_dir = sequence_dir / "bad_dimensions";
+        std::filesystem::create_directories(bad_sequence_dir);
+        write_pgm(bad_sequence_dir / "frame_0001.pgm", 2, 2, {1000, 1000, 1000, 1000});
+        write_pgm(bad_sequence_dir / "frame_0002.pgm", 3, 2, {1000, 1000, 1000, 1000, 1000, 1000});
+        bool rejected_dimension_change = false;
+        try {
+            PgmSequenceSource bad_sequence(bad_sequence_dir);
+            require(bad_sequence.next().has_value(), "first dimension-check frame");
+            (void)bad_sequence.next();
+        } catch (const std::runtime_error&) {
+            rejected_dimension_change = true;
+        }
+        require(rejected_dimension_change,
+                "sequence should reject a frame whose dimensions differ from the first frame");
+
+        const auto empty_sequence_dir = sequence_dir / "empty";
+        std::filesystem::create_directories(empty_sequence_dir);
+        bool rejected_empty_sequence = false;
+        try {
+            PgmSequenceSource empty_sequence(empty_sequence_dir);
+        } catch (const std::invalid_argument&) {
+            rejected_empty_sequence = true;
+        }
+        require(rejected_empty_sequence, "empty sequence directories should be rejected");
+
+        std::filesystem::remove_all(sequence_dir);
 
         std::cout << "core tests passed\n";
         return 0;
