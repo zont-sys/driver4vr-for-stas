@@ -236,6 +236,11 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     std::size_t body_min_y = base_body.min_y;
     std::size_t body_max_y = base_body.max_y;
     output.body_area = base_body.area;
+    output.body_width_mm = base_body.physical_width_mm;
+    output.body_height_mm = base_body.physical_height_mm;
+    output.body_depth_mm = base_body.physical_depth_mm;
+    output.floor_geometry_valid = base_body.floor_geometry_valid;
+    output.scene_plane_count = scene_model_.planes.size();
 
     for (const auto& component : components) {
         if (&component == &base_body || component.area > max_attached_area) {
