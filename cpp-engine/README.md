@@ -13,6 +13,8 @@ The native runtime is written in C++20. The existing Python application remains 
 - Live Kinect v1 depth capture through the repository's existing vendored libfreenect source.
 - OpenCV depth viewer with a colour-mapped 640x480 millimetre stream, callback-measured capture FPS, render-preparation time, and callback-to-display frame age.
 - Saving individual raw 16-bit depth frames as PGM for repeatable offline analysis.
+- Deterministic lexicographical playback of PGM depth-frame directories, including EOF/rewind/loop handling and consistent-dimension validation.
+- Offline sequence inspector that runs the current depth-component extractor on every recorded frame.
 
 The viewer is a capture/debugging tool, not a head/hand tracker. It does not infer anatomical left/right, head orientation, gestures, or body pose. Those stages will be implemented and validated separately against real Kinect recordings.
 
@@ -53,6 +55,20 @@ Press **S** to save the current depth frame. Files are written under `recordings
     ./build/cpp-engine-clang-viewer/driver4vr_depth_inspect recordings/kinect-<session-id>/depth_000001.pgm
 
 Press **Q** or **Esc** to close the viewer. Invalid depth pixels are shown as black. The displayed Capture FPS is counted in the libfreenect depth callback, not inferred from GUI refreshes. Render time is host-side colourisation/render preparation time, and frame age is the time elapsed since the callback delivered that frame. These measurements do not represent calibrated sensor-to-display latency.
+
+## Recorded depth sequence playback
+
+The sequence reader consumes every `.pgm` file in a directory in lexicographical filename order. The Kinect viewer already writes zero-padded names such as `depth_000001.pgm`, preserving capture order. Every frame must have the same dimensions; a mismatch is reported instead of being silently accepted.
+
+Inspect all frames without connecting the Kinect:
+
+    ./build/cpp-engine-clang-viewer/driver4vr_depth_sequence_inspect recordings/kinect-<session-id>
+
+Repeat the sequence until stopped (Ctrl+C):
+
+    ./build/cpp-engine-clang-viewer/driver4vr_depth_sequence_inspect recordings/kinect-<session-id> --loop
+
+The tool prints one line per frame with its filename, dimensions, connected-component count, and largest component's approximate XYZ position. This is a deterministic offline diagnostic, not yet a real-time GUI player or a head/hand detector.
 
 ## C++ core without the live viewer
 
