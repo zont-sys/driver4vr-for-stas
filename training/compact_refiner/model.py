@@ -112,7 +112,7 @@ class CompactDepthRefiner(nn.Module):
             value, size=reference.shape[-2:], mode="bilinear", align_corners=False
         )
 
-    def forward(self, roi: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+    def forward(self, roi: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         if roi.ndim != 4 or roi.shape[1] != INPUT_CHANNELS:
             raise ValueError("roi must have shape [N, 4, 128, 128]")
         if roi.shape[2] != ROI_SIZE or roi.shape[3] != ROI_SIZE:
