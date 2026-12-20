@@ -1,6 +1,6 @@
 # Driver4VR native C++20 engine
 
-> **Sensor policy: DEPTH ONLY.** The maintained runtime starts only the Kinect v1 depth stream. Do not start RGB or IR streams and do not introduce an IR-only runtime path. Continue using metric depth frames with `DepthTrackingPipeline`. Geometry and temporal tracking are the required baseline for head and both hands; ONNX remains an optional ROI refiner.
+> **Sensor policy: depth-first, USB-aware.** Metric Depth is the required primary stream. An additional IR video stream may be evaluated as an opt-in feature only after USB bandwidth/stability measurements and evidence that it improves tracking; keep it disabled by default. RGB is not used for now. Kinect v1 can pair Depth with one video mode (RGB or IR), but RGB and IR must not be started together. Do not replace Depth with an IR-only runtime. Keep `DepthTrackingPipeline` as the geometric baseline. Measure FPS, dropped frames, frame age/latency and USB errors before enabling any additional stream.
 
 
 This directory contains the only maintained Driver4VR runtime. The previous Python application, training code, tests and model artifacts are archived under `../legacy/`; none are required to build or run this engine.
