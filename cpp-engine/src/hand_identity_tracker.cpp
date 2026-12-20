@@ -64,7 +64,8 @@ void HandIdentityTracker::calibrate(
     TimestampNs timestamp_ns,
     float confidence) {
     if (!finite_point(anatomical_left_m) || !finite_point(anatomical_right_m) ||
-        !std::isfinite(confidence) || confidence <= 0.0F || confidence > 1.0F) {
+        !std::isfinite(confidence) ||
+        confidence < config_.temporal.min_measurement_confidence || confidence > 1.0F) {
         throw std::invalid_argument("Invalid hand identity calibration measurement");
     }
     if (distance(anatomical_left_m, anatomical_right_m) <

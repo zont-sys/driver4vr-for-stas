@@ -86,6 +86,7 @@ bool valid_config(const DepthAnchorConfig& config) noexcept {
     };
     return config.min_body_area > 0 && config.min_head_pixels > 0 &&
            config.min_hand_pixels > 0 && config.max_hand_candidates > 0 &&
+           config.max_hand_candidates <= 2;
            valid_fraction(config.head_top_fraction) &&
            valid_fraction(config.head_half_width_fraction) &&
            valid_fraction(config.head_exclusion_half_width_fraction) &&

@@ -194,6 +194,17 @@ int main() {
         }
         require(rejected_bad_config, "invalid segmentation configuration should be rejected");
 
+        bool rejected_too_many_hand_candidates = false;
+        try {
+            DepthAnchorConfig invalid_anchor_config = anchor_config;
+            invalid_anchor_config.max_hand_candidates = 3;
+            DepthAnchorDetector invalid_detector(invalid_anchor_config);
+        } catch (const std::invalid_argument&) {
+            rejected_too_many_hand_candidates = true;
+        }
+        require(rejected_too_many_hand_candidates,
+                "detector must not emit more hand candidates than the identity tracker accepts");
+
         const auto sequence_dir =
             std::filesystem::temp_directory_path() / "driver4vr_pgm_sequence_tests";
         std::filesystem::remove_all(sequence_dir);
@@ -317,6 +328,19 @@ int main() {
         identity_config.max_association_distance_m = 0.5F;
         identity_config.ambiguity_margin_m = 0.02F;
         identity_config.max_association_speed_mps = 12.0F;
+
+        bool rejected_low_confidence_calibration = false;
+        try {
+            HandIdentityTracker calibration_guard(identity_config);
+            calibration_guard.calibrate(
+                Point3f{-0.30F, 0.0F, 1.5F},
+                Point3f{0.30F, 0.0F, 1.5F},
+                2'000'000'000ULL, 0.01F);
+        } catch (const std::invalid_argument&) {
+            rejected_low_confidence_calibration = true;
+        }
+        require(rejected_low_confidence_calibration,
+                "hand calibration must meet the temporal filter's confidence threshold");
 
         HandIdentityTracker hand_identity(identity_config);
         hand_identity.calibrate(
