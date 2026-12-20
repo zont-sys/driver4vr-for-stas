@@ -170,6 +170,12 @@ int main() {
         std::filesystem::create_directories(sequence_dir);
         write_pgm(sequence_dir / "depth_000002.pgm", 2, 2, {2000, 2001, 2002, 2003});
         write_pgm(sequence_dir / "depth_000001.pgm", 2, 2, {1000, 1001, 1002, 1003});
+        {
+            std::ofstream metadata(sequence_dir / "recording.csv");
+            metadata << "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns\n"
+                     << "depth_000001.pgm,17,33,123456789\n"
+                     << "depth_000002.pgm,18,66,156789123\n";
+        }
 
         const CameraIntrinsics saved_intrinsics{580.25F, 579.5F, 320.0F, 240.0F};
         const auto calibration_path = sequence_dir / "camera_intrinsics.txt";
@@ -203,14 +209,23 @@ int main() {
         require(sequence_frame_1->at(0, 0) == 1000, "sequence should sort zero-padded filenames");
         require(sequence.current_path().filename() == "depth_000001.pgm",
                 "sequence should expose the current source filename");
+        require(sequence.current_metadata().has_value() &&
+                sequence.current_metadata()->frame_index == 17 &&
+                sequence.current_metadata()->sensor_timestamp_ms == 33 &&
+                sequence.current_metadata()->arrival_monotonic_ns == 123456789ULL,
+                "sequence should restore sensor and monotonic timestamps from recording.csv");
         const auto sequence_frame_2 = sequence.next();
         require(sequence_frame_2.has_value() && sequence_frame_2->at(0, 0) == 2000,
                 "second sequence frame should be decoded as 16-bit millimetres");
         require(!sequence.next().has_value(), "non-looping sequence should stop at EOF");
         require(sequence.frames_read() == 2, "sequence frame count should reflect delivered frames");
+        require(sequence.current_metadata().has_value() &&
+                sequence.current_metadata()->arrival_monotonic_ns == 156789123ULL,
+                "second recorded frame should carry its own capture timestamp");
 
         sequence.rewind();
-        require(sequence.frames_read() == 0 && sequence.current_path().empty(),
+        require(sequence.frames_read() == 0 && sequence.current_path().empty() &&
+                !sequence.current_metadata().has_value(),
                 "rewind should reset playback position and metadata");
         require(sequence.next().has_value(), "rewound sequence should replay from the first frame");
 
