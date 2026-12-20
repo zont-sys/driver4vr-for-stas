@@ -103,6 +103,10 @@ int main() {
         const CameraIntrinsics person_intrinsics{120.0F, 120.0F, 80.0F, 60.0F};
         const auto anchors = anchor_detector.detect(person, person_intrinsics);
         require(anchors.body_found, "connected human silhouette should be found");
+        require(anchors.body_bounds_valid &&
+                anchors.body_min_x_px <= anchors.body_max_x_px &&
+                anchors.body_min_y_px <= anchors.body_max_y_px,
+                "selected person should expose a valid image-space bounding box");
         require(anchors.head.has_value(), "head should be proposed from the body-relative top cap");
         require(anchors.head->center_y_px < 40.0F, "head proposal should be in the upper silhouette");
         require(anchors.hands.size() == 2, "two spatially distinct hand proposals should be returned");
@@ -550,6 +554,10 @@ int main() {
         const auto pipeline_frame = pipeline.process(
             person, person_intrinsics, 3'033'000'000ULL);
         require(pipeline_frame.body_found, "tracking pipeline should expose body detection state");
+        require(pipeline_frame.body_bounds_valid && pipeline_frame.body_area > 0,
+                "tracking pipeline should expose person bounds and pixel area for the GUI");
+        require(pipeline_frame.hand_candidates.size() == 2,
+                "tracking pipeline should preserve unordered hand proposals for the GUI");
         require(pipeline_frame.head.position.state == TrackingState::Observed,
                 "tracking pipeline should output an observed head point");
         require(pipeline_frame.left_hand.state == TrackingState::Observed &&
