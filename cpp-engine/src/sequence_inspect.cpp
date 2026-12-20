@@ -47,7 +47,15 @@ int main(int argc, char** argv) {
                           << " sensor_ms=" << sequence.current_metadata()->sensor_timestamp_ms;
             }
             std::cout << " body=" << (anchors.body_found ? "yes" : "no")
-                      << " body_area=" << anchors.body_area;
+                      << " body_area=" << anchors.body_area
+                      << " scene_planes=" << anchors.scene_plane_count
+                      << " floor_geometry=" << (anchors.floor_geometry_valid ? "yes" : "no");
+            if (anchors.floor_geometry_valid) {
+                std::cout << " body_size_m=("
+                          << anchors.body_width_mm / 1000.0F << ','
+                          << anchors.body_height_mm / 1000.0F << ','
+                          << anchors.body_depth_mm / 1000.0F << ')';
+            }
 
             if (anchors.head) {
                 std::cout << " head_px=(" << anchors.head->center_x_px << ','
