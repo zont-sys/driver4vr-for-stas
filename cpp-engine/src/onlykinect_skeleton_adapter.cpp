@@ -240,10 +240,10 @@ struct OnlyKinectSkeletonAdapter::Impl {
         std::size_t selected_max_x,
         std::size_t selected_max_y) {
         prepare_frame(frame, intrinsics);
-        (void)detector.Update(upstream_frame_);
+        (void)detector.Update(upstream_frame);
         const auto segmentation = detector.GetBodySegmentation();
         const double seconds = static_cast<double>(timestamp_ns) / 1'000'000'000.0;
-        estimator.Update(segmentation, upstream_frame_, seconds);
+        estimator.Update(segmentation, upstream_frame, seconds);
 
         average_ms = estimator.GetAverageFrameMs();
         quality = estimator.GetQualityLevel();
