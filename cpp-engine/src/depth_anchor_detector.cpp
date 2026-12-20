@@ -492,12 +492,12 @@ const Component2D* select_body_component(
 
         if (previous_bounds != nullptr) {
             const float continuity = body_selection_continuity(component, *previous_bounds);
-            // Do not silently jump to a spatially unrelated person while the
-            // previous selection is still within its short loss grace period.
-            if (continuity < 0.10F) {
-                continue;
+            // Temporal continuity is a tie-breaker, not a hard identity lock:
+            // a clearly better current-frame component must still be allowed
+            // to replace a stale or fragmented previous silhouette.
+            if (continuity >= 0.10F) {
+                score += 0.18F * continuity;
             }
-            score += 1.15F * continuity;
         }
 
         if (score > best_score) {
