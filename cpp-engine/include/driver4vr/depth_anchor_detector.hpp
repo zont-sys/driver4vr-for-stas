@@ -1,0 +1,57 @@
+#pragma once
+
+#include "driver4vr/depth_frame.hpp"
+#include "driver4vr/depth_processing.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace driver4vr {
+
+struct AnchorCandidate {
+    Point3f position_m{};
+    float center_x_px{};
+    float center_y_px{};
+    std::uint16_t depth_mm{};
+    std::size_t support_pixels{};
+    float confidence{};
+};
+
+struct DepthAnchorConfig {
+    SegmentationConfig segmentation{350, 4500, 1, 200000};
+    std::size_t min_body_area{500};
+    std::size_t min_head_pixels{20};
+    std::size_t min_hand_pixels{8};
+    std::size_t max_hand_candidates{2};
+    float head_top_fraction{0.32F};
+    float head_half_width_fraction{0.22F};
+    float head_exclusion_half_width_fraction{0.15F};
+    float hand_bottom_fraction{0.88F};
+    float hand_patch_radius_fraction{0.035F};
+    float hand_nms_radius_fraction{0.10F};
+};
+
+struct DepthAnchorCandidates {
+    std::optional<AnchorCandidate> head;
+    std::vector<AnchorCandidate> hands; // unordered; semantic IDs are assigned later
+    std::size_t body_area{};
+    bool body_found{false};
+};
+
+// Geometry-only proposals from one depth frame. This stage does not assign
+// left/right identities and never clips hand search to the region below head.
+class DepthAnchorDetector {
+public:
+    explicit DepthAnchorDetector(DepthAnchorConfig config = {});
+
+    [[nodiscard]] DepthAnchorCandidates detect(
+        const DepthFrame& frame,
+        const CameraIntrinsics& intrinsics) const;
+
+private:
+    DepthAnchorConfig config_;
+};
+
+} // namespace driver4vr
