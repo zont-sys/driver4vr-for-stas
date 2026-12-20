@@ -437,6 +437,50 @@ int main() {
             TrackingState::Observed
         };
         require(valid_tracked_point(observed_head), "valid observed point should pass validation");
+
+        const TrackedPoint fallback_left_hand{
+            TrackId::LeftHand, Point3f{0.1F, 0.2F, 1.5F}, 0.8F,
+            1'100'000'000ULL, TrackingState::Observed
+        };
+        const TrackedPoint lost_skeleton_left_hand{
+            TrackId::LeftHand, Point3f{}, 0.0F,
+            1'133'000'000ULL, TrackingState::Lost
+        };
+        const auto preserved_fallback = prefer_tracked_point(
+            fallback_left_hand, lost_skeleton_left_hand);
+        require(preserved_fallback.state == TrackingState::Observed &&
+                std::abs(preserved_fallback.position_m.x - 0.1F) < 1e-6F,
+                "a lost skeleton hand must not erase a valid fallback hand");
+
+        const TrackedPoint predicted_skeleton_left_hand{
+            TrackId::LeftHand, Point3f{0.3F, 0.2F, 1.5F}, 0.95F,
+            1'166'000'000ULL, TrackingState::Predicted
+        };
+        const auto observed_beats_prediction = prefer_tracked_point(
+            fallback_left_hand, predicted_skeleton_left_hand);
+        require(observed_beats_prediction.state == TrackingState::Observed &&
+                std::abs(observed_beats_prediction.position_m.x - 0.1F) < 1e-6F,
+                "an observed fallback should beat a predicted skeleton hand");
+
+        const TrackedPoint observed_skeleton_left_hand{
+            TrackId::LeftHand, Point3f{0.4F, 0.2F, 1.5F}, 0.7F,
+            1'200'000'000ULL, TrackingState::Observed
+        };
+        const auto skeleton_reacquires = prefer_tracked_point(
+            lost_skeleton_left_hand, observed_skeleton_left_hand);
+        require(skeleton_reacquires.state == TrackingState::Observed &&
+                std::abs(skeleton_reacquires.position_m.x - 0.4F) < 1e-6F,
+                "a valid skeleton hand should recover a lost fallback");
+
+        const TrackedPoint wrong_side_hand{
+            TrackId::RightHand, Point3f{0.9F, 0.2F, 1.5F}, 0.9F,
+            1'233'000'000ULL, TrackingState::Observed
+        };
+        const auto mismatched_id_is_rejected = prefer_tracked_point(
+            fallback_left_hand, wrong_side_hand);
+        require(mismatched_id_is_rejected.id == TrackId::LeftHand &&
+                std::abs(mismatched_id_is_rejected.position_m.x - 0.1F) < 1e-6F,
+                "hand-track selection must never cross anatomical IDs");
         TrackedHead head_record{observed_head, std::nullopt, 0.0F};
         require(valid_tracked_head(head_record), "head position without orientation should be valid");
         head_record.orientation = Quaternionf{0.0F, 0.0F, 0.0F, 0.0F};
