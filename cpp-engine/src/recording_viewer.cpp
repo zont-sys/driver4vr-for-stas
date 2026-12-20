@@ -266,10 +266,10 @@ public:
         annotation_file_ = options_.annotation_file.empty()
             ? sequence_.directory() / "landmarks.csv"
             : options_.annotation_file;
-        load_annotations();
         if (!advance_frame()) {
             throw std::runtime_error("Recording contains no readable depth frames.");
         }
+        load_annotations();
     }
 
     int run() {
@@ -310,6 +310,10 @@ public:
             }
 
             const int key = cv::waitKey(playing_ ? 1 : 15) & 0xff;
+            if (redraw_requested_) {
+                dirty = true;
+                redraw_requested_ = false;
+            }
             if (key == 27 || key == 'q' || key == 'Q') {
                 running = false;
             } else if (key == ' ') {
@@ -379,9 +383,15 @@ public:
                 clear_active_annotation();
                 dirty = true;
             } else if (key == 's' || key == 'S') {
-                save_annotations();
-                status_message_ = "Landmarks saved";
-                dirty = true;
+                if (annotation_mode_) {
+                    try {
+                        save_annotations();
+                        status_message_ = "Landmarks saved";
+                    } catch (const std::exception& error) {
+                        status_message_ = std::string("Landmark save failed: ") + error.what();
+                    }
+                    dirty = true;
+                }
             } else if (key == 'e' || key == 'E') {
                 export_report();
                 dirty = true;
@@ -467,6 +477,7 @@ private:
             status_message_ = std::string("Landmark save failed: ") + error.what();
             std::cerr << status_message_ << '\n';
         }
+        redraw_requested_ = true;
     }
 
     void mark_active_occluded() {
@@ -522,9 +533,7 @@ private:
             if (line.empty()) {
                 continue;
             }
-            std::stringstream row(line);
             std::vector<std::string> fields;
-            std::string field;
             std::size_t field_start = 0U;
             while (true) {
                 const auto comma = line.find(',', field_start);
@@ -552,8 +561,10 @@ private:
                     annotation.x_px = std::stof(fields[4]);
                     annotation.y_px = std::stof(fields[5]);
                     if (!std::isfinite(annotation.x_px) || !std::isfinite(annotation.y_px) ||
-                        annotation.x_px < 0.0F || annotation.y_px < 0.0F) {
-                        throw std::invalid_argument("invalid pixel coordinates");
+                        annotation.x_px < 0.0F || annotation.y_px < 0.0F ||
+                        annotation.x_px >= static_cast<float>(latest_frame_.width) ||
+                        annotation.y_px >= static_cast<float>(latest_frame_.height)) {
+                        throw std::invalid_argument("pixel coordinates outside the depth frame");
                     }
                     if (!fields[6].empty()) {
                         const auto depth = std::stoul(fields[6]);
@@ -566,6 +577,11 @@ private:
                         annotation.x_m = std::stof(fields[7]);
                         annotation.y_m = std::stof(fields[8]);
                         annotation.z_m = std::stof(fields[9]);
+                        if (!std::isfinite(*annotation.x_m) ||
+                            !std::isfinite(*annotation.y_m) ||
+                            !std::isfinite(*annotation.z_m) || *annotation.z_m <= 0.0F) {
+                            throw std::invalid_argument("invalid 3D coordinates");
+                        }
                     }
                 } else if (fields[3] == "occluded") {
                     annotation.visible = false;
@@ -885,6 +901,7 @@ private:
     bool annotate_head_{true};
     std::string active_hand_side_{"left"};
     std::size_t active_joint_index_{0U};
+    bool redraw_requested_{false};
 };
 
 std::uint16_t parse_depth_value(const std::string& value, const char* option_name) {
