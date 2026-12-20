@@ -196,6 +196,83 @@ int main() {
         require(gradient_anchors.head->center_y_px < 40.0F,
                 "head proposal must stay on the person rather than the background");
 
+        // Full-size Kinect-like scene: a sloped floor and a large wall must
+        // be removed before the 3D person cluster is selected. The person is
+        // intentionally clipped by the bottom image edge and raises both arms.
+        DepthFrame room_scene{640, 480, std::vector<std::uint16_t>(640 * 480, 3500)};
+        const CameraIntrinsics room_intrinsics{575.815735F, 575.815735F, 320.0F, 240.0F};
+        const Point3f floor_normal{0.02F, -0.995F, -0.10F};
+        const auto fill_scene_pixel = [&room_scene](int x, int y, std::uint16_t depth) {
+            if (x >= 0 && y >= 0 && x < 640 && y < 480) {
+                room_scene.depth_mm[static_cast<std::size_t>(y) * room_scene.width +
+                                    static_cast<std::size_t>(x)] = depth;
+            }
+        };
+        for (int y = 0; y < 480; ++y) {
+            for (int x = 0; x < 640; ++x) {
+                const float ray_x = (static_cast<float>(x) - room_intrinsics.cx) /
+                                    room_intrinsics.fx;
+                const float ray_y = (static_cast<float>(y) - room_intrinsics.cy) /
+                                    room_intrinsics.fy;
+                const float denominator = floor_normal.x * ray_x +
+                                           floor_normal.y * ray_y + floor_normal.z;
+                if (denominator < -0.1F) {
+                    const float floor_depth = -1500.0F / denominator;
+                    if (floor_depth >= 350.0F && floor_depth <= 4500.0F) {
+                        fill_scene_pixel(x, y, static_cast<std::uint16_t>(floor_depth));
+                    }
+                }
+            }
+        }
+        const auto distance_to_segment = [](float px, float py, float ax, float ay,
+                                             float bx, float by) {
+            const float dx = bx - ax;
+            const float dy = by - ay;
+            const float length_squared = dx * dx + dy * dy;
+            const float t = length_squared > 1e-6F
+                ? std::clamp(((px - ax) * dx + (py - ay) * dy) / length_squared,
+                             0.0F, 1.0F)
+                : 0.0F;
+            return std::hypot(px - (ax + t * dx), py - (ay + t * dy));
+        };
+        for (int y = 20; y <= 470; ++y) {
+            for (int x = 240; x <= 400; ++x) {
+                const bool head_pixel =
+                    ((x - 320) * (x - 320)) / 500.0F +
+                    ((y - 82) * (y - 82)) / 900.0F <= 1.0F;
+                const bool torso_pixel = x >= 294 && x <= 346 && y >= 112 && y <= 310;
+                const bool left_arm = distance_to_segment(
+                    static_cast<float>(x), static_cast<float>(y), 303.0F, 145.0F,
+                    258.0F, 35.0F) <= 8.0F;
+                const bool right_arm = distance_to_segment(
+                    static_cast<float>(x), static_cast<float>(y), 337.0F, 145.0F,
+                    382.0F, 35.0F) <= 8.0F;
+                const bool left_hand =
+                    ((x - 258) * (x - 258) + (y - 31) * (y - 31)) <= 100;
+                const bool right_hand =
+                    ((x - 382) * (x - 382) + (y - 31) * (y - 31)) <= 100;
+                const bool legs =
+                    (x >= 296 && x <= 314 && y >= 300) ||
+                    (x >= 326 && x <= 344 && y >= 300);
+                if (!(head_pixel || torso_pixel || left_arm || right_arm ||
+                      left_hand || right_hand || legs)) {
+                    continue;
+                }
+                const float curved_depth =
+                    1800.0F + 65.0F * std::sin(static_cast<float>(x) * 0.055F) +
+                    45.0F * std::sin(static_cast<float>(y) * 0.035F);
+                fill_scene_pixel(x, y, static_cast<std::uint16_t>(curved_depth));
+            }
+        }
+        DepthAnchorDetector scene_detector(anchor_config);
+        const auto scene_anchors = scene_detector.detect(room_scene, room_intrinsics);
+        require(scene_anchors.body_found,
+                "3D floor/wall removal should leave a human-sized foreground cluster");
+        require(scene_anchors.head.has_value(),
+                "3D scene segmentation should retain the head with both arms raised");
+        require(scene_anchors.body_area > 5000,
+                "the selected 3D person cluster should contain more than a small background fragment");
+
         SegmentationConfig area_filter;
         area_filter.min_area = 37;
         area_filter.max_area = 100;
