@@ -229,6 +229,20 @@ int main() {
                 stable_person.body_max_x_px < 100,
                 "person selection should remain on the previous spatial track when another component grows");
 
+        DepthFrame only_right_person{320, 240, std::vector<std::uint16_t>(320 * 240, 0)};
+        fill_two_people(only_right_person, 160, 20, 249, 189, 1800);
+        for (int miss = 0; miss < 3; ++miss) {
+            const auto held_selection = multi_person_detector.detect(
+                only_right_person, CameraIntrinsics{240.0F, 240.0F, 160.0F, 120.0F});
+            require(!held_selection.body_found,
+                    "an unrelated component must not replace the previous selection during the short grace period");
+        }
+        const auto new_person_reacquired = multi_person_detector.detect(
+            only_right_person, CameraIntrinsics{240.0F, 240.0F, 160.0F, 120.0F});
+        require(new_person_reacquired.body_found &&
+                new_person_reacquired.body_min_x_px >= 100,
+                "a new component should be selectable after the bounded continuity grace period");
+
         // Full-size Kinect-like scene: a sloped floor and a large wall must
         // be removed before the 3D person cluster is selected. The person is
         // intentionally clipped by the bottom image edge and raises both arms.
