@@ -77,6 +77,7 @@ void HandIdentityTracker::calibrate(
     left_filter_.reset();
     right_filter_.reset();
     memory_ = {};
+    anatomical_left_camera_left_ = anatomical_left_m.x < anatomical_right_m.x;
     has_timestamp_ = false;
 
     (void)left_filter_.update(anatomical_left_m, confidence, timestamp_ns);
