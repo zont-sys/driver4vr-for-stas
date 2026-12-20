@@ -15,7 +15,9 @@ The native runtime is written in C++20. The existing Python application remains 
 - Saving individual raw 16-bit depth frames as PGM for repeatable offline analysis.
 - Deterministic lexicographical playback of PGM depth-frame directories, including EOF/rewind/loop handling and consistent-dimension validation.
 - Per-recording camera intrinsics saved from the connected Kinect's libfreenect factory calibration and loaded by the sequence inspector.
-- Offline sequence inspector that runs the current depth-component extractor on every recorded frame.
+- Offline sequence inspector that runs the current depth-component extractor on every recorded frame and loads per-recording Kinect intrinsics.
+- Common tracked-point/head output records with semantic IDs, confidence, monotonic timestamps, and observed/predicted/lost states.
+- Timestamp-aware One Euro position filtering, confidence-decayed short-term prediction, expiry, and gross-outlier rejection.
 
 The viewer is a capture/debugging tool, not a head/hand tracker. It does not infer anatomical left/right, head orientation, gestures, or body pose. Those stages will be implemented and validated separately against real Kinect recordings.
 
@@ -78,6 +80,12 @@ On platforms without the live Linux viewer dependencies, the dependency-free cor
     cmake -S cpp-engine -B build/cpp-engine-core -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF -DCMAKE_BUILD_TYPE=Release
     cmake --build build/cpp-engine-core -j
     ctest --test-dir build/cpp-engine-core --output-on-failure
+
+## Tracking result contract and temporal filter
+
+The shared result type is in \`include/driver4vr/tracking_types.hpp\`. A \`TrackedPoint\` carries a semantic ID (\`head\`, \`left_hand\`, \`right_hand\`), camera-space XYZ in metres, position confidence, monotonic timestamp in nanoseconds, and state (\`observed\`, \`predicted\`, \`lost\`). \`TrackedHead\` keeps optional orientation and orientation confidence separate from head-position confidence; no orientation is claimed unless a valid quaternion and confidence are supplied.
+
+\`TemporalPointTracker\` filters one already-identified semantic track. It uses a timestamp-aware One Euro filter, speed-limited short-term prediction, exponential confidence decay, a bounded prediction horizon, and a distance/velocity gate for implausible measurement jumps. It does not discover candidates or decide which hand is anatomically left/right. Create one tracker per semantic ID after identity has been established by a separate association stage.
 
 ## Performance notes
 
