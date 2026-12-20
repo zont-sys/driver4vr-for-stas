@@ -344,20 +344,25 @@ def make_sample(
     for index, row in enumerate(rows):
         if row is None:
             continue
-        visibility_mask[index] = True
         if row["visibility"] == "occluded":
+            visibility_mask[index] = True
             visibility[index] = 0.0
             continue
         point = points[index]
         if point is None:
             continue
-        visibility[index] = 1.0
         x, y = point
         u = (x - (proposal_x - span * 0.5)) / span
         v = (y - (proposal_y - span * 0.5)) / span
-        if 0.0 <= u <= 1.0 and 0.0 <= v <= 1.0:
-            joint_xy[index] = (u, v)
-            coord_mask[index] = True
+        # A visible point outside this proposal crop is not a negative label:
+        # it is simply outside the model's field of view, so mask all its losses.
+        if not (0.0 <= u <= 1.0 and 0.0 <= v <= 1.0):
+            continue
+
+        visibility_mask[index] = True
+        visibility[index] = 1.0
+        joint_xy[index] = (u, v)
+        coord_mask[index] = True
 
         z_m = point_depth_m(row, frame, x, y, min_mm, max_mm)
         if z_m is not None:
