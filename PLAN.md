@@ -30,6 +30,8 @@ Kinect v1 / libfreenect
 
 Geometry is the mandatory full-frame detector. Optional ONNX models may refine cropped ROIs only. CPU remains the baseline; CUDA is never mandatory.
 
+**Neural model decision:** the archived synthetic-only CNN is rejected; do not port its weights or inference code. The replacement is a compact depth-only multi-task ROI refiner for head pose and 21 hand landmarks. Its design, dataset requirements and real-data acceptance criteria are documented in [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md). It remains opt-in until it beats geometry on held-out real Kinect labels.
+
 ## Реализовано
 
 ### Capture и replay
