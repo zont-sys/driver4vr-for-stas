@@ -276,7 +276,8 @@ private:
             }
         }
 
-        if (hand_calibrated_) {
+        if (hand_calibrated_ && !tracking_output_.hand_identity_ambiguous &&
+            !hand_calibration_pending_) {
             const auto draw_hand = [this, &image](
                 const driver4vr::TrackedPoint& hand, const char* label,
                 const cv::Scalar& color) {
