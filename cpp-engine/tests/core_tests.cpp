@@ -568,6 +568,21 @@ int main() {
                 "pipeline should preserve semantic hand IDs");
         require(!pipeline_frame.hand_identity_ambiguous,
                 "well-separated calibrated hands should not be ambiguous");
+        require(std::isfinite(pipeline_frame.depth_anchor_detector_ms) &&
+                pipeline_frame.depth_anchor_detector_ms >= 0.0F,
+                "depth anchor detector timing should be finite and non-negative");
+        require(std::isfinite(pipeline_frame.onlykinect_input_conversion_ms) &&
+                std::isfinite(pipeline_frame.onlykinect_detector_ms) &&
+                std::isfinite(pipeline_frame.onlykinect_estimator_ms) &&
+                std::isfinite(pipeline_frame.onlykinect_total_ms) &&
+                pipeline_frame.onlykinect_input_conversion_ms >= 0.0F &&
+                pipeline_frame.onlykinect_detector_ms >= 0.0F &&
+                pipeline_frame.onlykinect_estimator_ms >= 0.0F &&
+                pipeline_frame.onlykinect_total_ms >= 0.0F,
+                "OnlyKinect stage timings should be finite and non-negative");
+        require(std::isfinite(pipeline_frame.pipeline_total_ms) &&
+                pipeline_frame.pipeline_total_ms >= pipeline_frame.depth_anchor_detector_ms,
+                "end-to-end pipeline timing should include the anchor detector");
 
         DepthTrackingConfig reset_config;
         reset_config.detection = anchor_config;
