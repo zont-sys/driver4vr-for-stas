@@ -456,8 +456,9 @@ int main() {
         const auto rejected_outlier = hand_tracker.update(
             Point3f{50.0F, 0.0F, 1.5F}, 1.0F, 1'399'000'000ULL);
         require(rejected_outlier.state == TrackingState::Predicted &&
-                rejected_outlier.position_confidence < reacquired_hand.position_confidence,
-                "implausible measurement jump should be rejected as a temporary miss");
+                rejected_outlier.position_confidence < blended_hand.position_confidence &&
+                rejected_outlier.position_m.x < 1.0F,
+                "implausible measurement jump should be rejected without a position teleport");
 
         bool rejected_non_monotonic_time = false;
         try {
