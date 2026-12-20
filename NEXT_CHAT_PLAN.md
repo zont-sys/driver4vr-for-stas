@@ -275,3 +275,17 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - Добавлены unit assertions на конечность и неотрицательность таймингов, а также на то, что pipeline total включает anchor detector.
 - Код отправлен в main. GitHub Actions C++ build/test для текущих изменений: run https://github.com/zont-sys/driver4vr-for-stas/actions/runs/50665496247 . На момент записи ожидает выполнения; не считать тесты пройденными, пока run не завершится успешно.
 - Следующий шаг после CI: проверить GCC и Clang, затем прогнать recording report на полном наборе кадров и сравнить stage timings. Только после этого оптимизировать или объединять два full-frame пути.
+
+
+## 10. Последующие исправления после проверки handoff (2026-12-21)
+
+### Landmark sidecar и archive audit
+- В актуальном main проверено: в recordings/kinect-1797746161537/ есть 732 PGM, recording.csv, camera_intrinsics.txt и person_presence.csv, но нет tracked landmarks.csv. В ZIP также нет landmarks.csv.
+- Это подтверждает отсутствие меток в удалённом репозитории, но не говорит ничего о правильности локального файла пользователя.
+- Найдена ошибка инструмента аудита: tools/inspect_kinect_archive.py проверял только ZIP и игнорировал отдельный recordings/<session>/landmarks.csv, хотя .gitignore и recordings/README.md специально разрешают хранить такой sidecar отдельно. Из-за этого корректно опубликованный sidecar всё равно приводил бы к падению archive audit.
+- Исправлено: сначала проверяется sidecar в распакованной папке записи, затем — CSV внутри ZIP для обратной совместимости.
+- Добавлены тесты tools/tests/test_inspect_kinect_archive.py: sidecar без CSV в ZIP, CSV внутри ZIP и отсутствие labels.
+- recordings/README.md дополнен командами публикации только landmarks.csv; исходный ZIP перепаковывать не требуется.
+- Последний HEAD на момент записи: 6931f29e8dddb5b3de973315b3157627cdcaa1164c31e626ab188a1ebd5f3611.
+- CI для 29636cf8 и 6931f29e запущен/ожидает выполнения; проверить GCC, Clang, Python unit tests и archive audit перед следующими изменениями.
+- Оставшийся блокер: в GitHub пока нет recordings/kinect-1797746161537/landmarks.csv; supervised training запускать нельзя до появления проверенных реальных меток.
