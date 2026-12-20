@@ -1,0 +1,5 @@
+numpy>=1.24
+torch>=2.2
+onnx>=1.15
+# Optional ONNX CPU validation/inference:
+# onnxruntime>=1.18

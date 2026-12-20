@@ -30,7 +30,7 @@ Kinect v1 / libfreenect
 
 The existing geometry detector remains responsible for fast full-frame person/head/hand proposals. The CPU-only [OnlyKinect](https://github.com/Adixqa/OnlyKinect) segmentation and 3D skeleton estimator supplies the upper-body torso/neck/shoulder/elbow/wrist/palm chain. OnlyKinect is integrated as a vendored MIT subset; its USB backend, GUI and CUDA code are not used.
 
-**Mini neural network remains planned:** the archived synthetic-only CNN is rejected. The replacement is a compact depth-only multi-task ROI refiner for head position/orientation and 21 hand landmarks, exported to ONNX and optionally executed by ONNX Runtime. It must refine existing geometry/OnlyKinect proposals rather than replace person discovery. No untrained weights are shipped, and neural output remains disabled until it improves held-out real Kinect labels. See [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md).
+**Mini neural network training pipeline is implemented:** compact spatial depth-only ROI model, manual-landmark dataset builder, masked training/validation, checkpointing and ONNX export. It refines existing proposals and does not replace full-frame geometry. It is not trained and is not connected to the C++ runtime; head rotation is excluded until angular ground truth exists. See [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md).
 
 ## Реализовано
 
@@ -133,9 +133,10 @@ GitHub Actions:
 
 ### P1 — компактная нейросеть
 
-- [ ] Implement a small depth-only multi-task ROI model (shared depthwise encoder; separate head and 21-point hand heads).
-- [ ] Add a training dataset loader for `landmarks.csv` plus public depth-hand/head-pose datasets after checking licenses and camera conventions.
-- [ ] Export fixed-shape ONNX and add optional C++ ONNX Runtime inference with CPU fallback.
+- [x] Implement the compact depth-only spatial ROI model with 21 landmark heatmaps, depth offsets and visibility logits.
+- [x] Add a dataset builder for real recording PGM frames + manual `landmarks.csv`, with proposal jitter and session/temporal splits.
+- [x] Add masked training, validation, early stopping, checkpoints and ONNX export/verification.
+- [ ] Add optional C++ ONNX Runtime inference with CPU fallback and batched ROI processing.
 - [ ] Run one batched ROI pass for head + both hands; fuse only high-confidence predictions with the geometry/OnlyKinect estimates.
 - [ ] Keep the model opt-in until held-out real Kinect metrics beat the geometry/OnlyKinect baseline; report p50/p95 latency and memory.
 

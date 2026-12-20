@@ -91,6 +91,8 @@ jobs:
         run: |
           python3 -m py_compile \
             training/compact_refiner/model.py \
+            training/compact_refiner/build_dataset.py \
+            training/compact_refiner/train.py \
             training/compact_refiner/export_onnx.py
 
       - name: Run unit tests
