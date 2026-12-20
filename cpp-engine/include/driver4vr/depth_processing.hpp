@@ -13,6 +13,7 @@ struct Component2D {
     std::size_t area{}, min_x{}, min_y{}, max_x{}, max_y{};
     float center_x{}, center_y{}, median_depth_mm{};
     Point3f center_3d_m{};
+    std::vector<std::size_t> pixel_indices;
 };
 struct SegmentationConfig {
     std::uint16_t min_depth_mm{350};
