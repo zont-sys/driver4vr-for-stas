@@ -12,6 +12,7 @@ namespace driver4vr {
 struct DepthTrackingConfig {
     DepthAnchorConfig detection{};
     TemporalFilterConfig head_temporal{};
+    TemporalFilterConfig upper_body_temporal{};
     HandIdentityConfig hand_identity{};
 };
 
@@ -19,6 +20,8 @@ struct DepthTrackingFrame {
     TrackedHead head{};
     TrackedPoint left_hand{TrackId::LeftHand};
     TrackedPoint right_hand{TrackId::RightHand};
+    UpperBodySkeleton upper_body{};
+    bool hand_identity_calibrated{false};
     bool body_found{false};
     std::size_t body_area{};
     bool body_size_valid{false};
@@ -56,11 +59,17 @@ public:
         TimestampNs timestamp_ns);
 
     void reset() noexcept;
+    [[nodiscard]] bool hand_identity_calibrated() const noexcept {
+        return hand_tracker_.calibrated();
+    }
 
 private:
     DepthAnchorConfig detection_config_;
     DepthAnchorDetector detector_;
     TemporalPointTracker head_filter_;
+    TemporalPointTracker left_shoulder_filter_;
+    TemporalPointTracker right_shoulder_filter_;
+    TemporalPointTracker neck_filter_;
     HandIdentityTracker hand_tracker_;
 };
 
