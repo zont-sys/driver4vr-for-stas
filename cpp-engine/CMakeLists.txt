@@ -22,6 +22,9 @@ endif()
 add_executable(driver4vr_depth_inspect src/main.cpp)
 target_link_libraries(driver4vr_depth_inspect PRIVATE driver4vr_core)
 
+add_executable(driver4vr_depth_sequence_inspect src/sequence_inspect.cpp)
+target_link_libraries(driver4vr_depth_sequence_inspect PRIVATE driver4vr_core)
+
 if(DRIVER4VR_BUILD_KINECT_VIEWER)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "The libfreenect live viewer is currently supported on Linux only.")
@@ -81,6 +84,4 @@ if(DRIVER4VR_BUILD_TESTS)
     target_link_libraries(driver4vr_core_tests PRIVATE driver4vr_core)
     add_test(NAME driver4vr_core_tests COMMAND driver4vr_core_tests)
 
-    add_executable(driver4vr_depth_sequence_inspect src/sequence_inspect.cpp)
-    target_link_libraries(driver4vr_depth_sequence_inspect PRIVATE driver4vr_core)
 endif()
