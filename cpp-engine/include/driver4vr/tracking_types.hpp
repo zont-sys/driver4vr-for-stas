@@ -74,6 +74,10 @@ struct UpperBodySkeleton {
     bool valid{false};
     bool anatomical_sides_valid{false};
     int upstream_person_id{-1};
+    int upstream_detected_people{};
+    int upstream_segmented_people{};
+    int upstream_skeleton_count{};
+    float selected_person_iou{};
     int tracked_joints{};
     int inferred_joints{};
     float mean_confidence{};
