@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace driver4vr {
 namespace {
@@ -33,15 +34,17 @@ PgmSequenceSource::PgmSequenceSource(std::filesystem::path directory, bool loop)
     }
 
     const std::filesystem::directory_iterator end;
-    for (; iterator != end; iterator.increment(error)) {
-        if (error) {
-            throw std::runtime_error("Error while enumerating depth sequence directory: " +
-                                     error.message());
-        }
+    while (iterator != end) {
         std::error_code entry_error;
         if (iterator->is_regular_file(entry_error) && !entry_error &&
             is_pgm_file(iterator->path())) {
             files_.push_back(iterator->path());
+        }
+
+        iterator.increment(error);
+        if (error) {
+            throw std::runtime_error("Error while enumerating depth sequence directory: " +
+                                     error.message());
         }
     }
 
