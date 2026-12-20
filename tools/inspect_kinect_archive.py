@@ -31,7 +31,7 @@ def run_validator(validator: Path, recording_dir: Path) -> int:
     return subprocess.run(command, check=False).returncode
 
 
-def inspect_archive(archive_path: Path) -> int:
+def inspect_archive(archive_path: Path, validator: Path) -> int:
     with zipfile.ZipFile(archive_path) as archive:
         files = [info for info in archive.infolist() if not info.is_dir()]
         csv_infos = [
@@ -100,7 +100,7 @@ def inspect_archive(archive_path: Path) -> int:
                     while chunk := source.read(1024 * 1024):
                         target.write(chunk)
             print(f"Adjacent PGM frames: {len(pgm_infos)}")
-            return run_validator(VALIDATOR_PATH, recording_dir)
+            return run_validator(validator, recording_dir)
 
 
 def main() -> int:
@@ -131,11 +131,8 @@ def main() -> int:
         print(f"RESULT: no landmarks.csv in expanded recording directory: {recording_dir}")
         return 2
 
-    # Preserve the embedded-CSV fallback for older archives. The validator
-    # path is passed explicitly so this helper also works from unit tests.
-    global VALIDATOR_PATH
-    VALIDATOR_PATH = args.validator
-    result = inspect_archive(archive_path)
+    # Preserve the embedded-CSV fallback for older archives.
+    result = inspect_archive(archive_path, args.validator)
     if result == 2:
         print(f"RESULT: no landmarks.csv in expanded recording directory or archive ({recording_dir})")
     return result
