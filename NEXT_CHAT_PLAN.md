@@ -314,3 +314,14 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - Измеренный CI-runner baseline из того же artifact: depth anchor mean 5.07 ms / p95 8.98; OnlyKinect detector 2.30 / 3.70; estimator 5.91 / 15.67; full pipeline 13.32 / 23.42; p99 pipeline 26.38 ms. Это не замер на целевом i5 пользователя.
 - Результаты и оговорки внесены в PLAN.md. Последний HEAD: ed42a10f4106b9158cfa673f0287266758f4750a05d2bea5cbc39e8dd317ee34.
 - C++ CI для кода с prefer_tracked_point (commit aa7d9821) ещё выполнялся на момент записи; дождаться GCC/Clang/CTest, не заявлять pass до завершения.
+
+
+### Решение по следующей записи и слиянию OnlyKinect + Depth (2026-12-21)
+- Пользователь готов перезаписать Kinect recording, но сообщит отдельно, когда будет доступен. До этого не просить перезаписывать текущую запись и не блокировать работу ожиданием новой сессии.
+- Следующая запись должна быть отдельной новой сессией (не затирать старую), с depth frames, intrinsics, timestamps и ground-truth landmarks для head center и обеих рук; дополнительно полезны короткие сценарии: спокойная стойка, руки опущены/подняты, движение в стороны, сгибание локтей, перекрёст рук, кратковременное перекрытие кистей и поворот корпуса.
+- Направление архитектуры: не выбирать OnlyKinect вместо Depth и не запускать два независимых capture/runtime. Использовать один Kinect-v1 Depth stream и общий C++20 pipeline.
+- Сильные стороны OnlyKinect, которые нужно сохранить/адаптировать: depth clustering и person segmentation; floor/wall rejection; body-part labels/arm segmentation; 3D torso/limb fitting; анатомическая LEFT/RIGHT continuity; bone-length/kinematic constraints; temporal estimates и adaptive quality. Его RGB/face/color evidence, CUDA и capture/GUI backend не нужны в текущем baseline.
+- Сильные стороны Driver4VR Depth: metric depth/intrinsics, explicit body bounds and head/hand proposals, depth-supported 3D anchors, independent temporal hand identity/calibration, lightweight geometry fallback.
+- Целевой fusion: единый person identity; сопоставление depth proposals с OnlyKinect segmented person; joint-level fusion по 3D residual, timestamp, visibility/state, confidence и anatomical ID; observed depth point выше inferred kinematic estimate; prediction только ограниченное время; не смешивать LEFT/RIGHT по экранным половинам; не применять двойное сглаживание без измерений.
+- Текущий код уже запускает оба CPU пути на одном DepthFrame и использует OnlyKinect anatomical sides; исправлен edge case, где Lost OnlyKinect hand мог затереть валидный geometry fallback (prefer_tracked_point + unit tests). Это первый safety fix, не завершённый joint-level fusion.
+- До новой записи продолжать статический анализ upstream OnlyKinect, тесты fusion/ID/loss/recovery, метрики и устранение дублирующих вычислений. Новую запись использовать для количественной проверки точности/latency и настройки, а не для предположений.
