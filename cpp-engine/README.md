@@ -5,12 +5,14 @@ This directory contains the only maintained Driver4VR runtime. The previous Pyth
 ## Implemented C++ baseline
 
 - Metric 16-bit DepthFrame and PGM P2/P5 loading.
-- 8-connected depth components with a local depth-edge guard.
+- Kinect-size frames: sparse 3D point cloud, cached RANSAC floor plane and up to two vertical room planes, with wall removal based on real surface width / height / occupancy.
+- Depth-adaptive 3D clustering in metric camera coordinates; physical width / height / depth are used to reject room fragments rather than selecting the largest 2D blob.
+- Small synthetic and non-Kinect frames retain the inexpensive 2D component fallback.
 - Live Kinect v1 DEPTH_MM capture through the existing vendored libfreenect source.
 - OpenCV depth viewer with callback-measured capture FPS and render/frame-age diagnostics.
 - Snapshot and continuous Depth recording with per-frame metadata.
 - Kinect factory intrinsics saved per recording and deterministic sequence playback.
-- Geometry-based head proposal and unordered hand candidates, including nearby detached arm components.
+- Geometry-based head proposal and up to two unordered hand candidates from the selected 3D person mask, including raised hands and nearby detached arm components.
 - Camera-space XYZ in metres from median local depth and calibration intrinsics.
 - Explicit anatomical hand calibration, 3D temporal association and ambiguity handling.
 - TrackedPoint / TrackedHead contracts and timestamp-aware One Euro filtering.
@@ -70,7 +72,9 @@ A recording contains 16-bit PGM depth frames, camera_intrinsics.txt, and recordi
 
     ./build/cpp-engine-clang/driver4vr_depth_sequence_inspect recordings/kinect-<session-id>
 
-Add --loop to repeat. The inspector reports the head proposal and unordered hand candidates with confidence and XYZ for every recorded frame.
+Add --loop to repeat. The inspector reports scene plane count, whether floor geometry is valid, selected person size in metres, head proposal, unordered hand candidates, confidence and XYZ for every recorded frame. Run it against a complete recording before tuning thresholds:
+
+    ./build/cpp-engine-clang/driver4vr_depth_sequence_inspect recordings/kinect-<session-id> > tracking-report.txt
 
 ## Architecture rules
 
