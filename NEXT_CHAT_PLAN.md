@@ -264,3 +264,11 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - Затем сам аудит прочитал архив: 734 файла, `landmarks.csv` внутри архива нет. Рекурсивное дерево GitHub также не содержит ни одного tracked `landmarks.csv` — ни внутри ZIP, ни рядом в `recordings/`.
 - Это доказывает только отсутствие разметки в удалённом репозитории/архиве. Это НЕ доказывает, что локальная разметка пользователя неверна или отсутствует на его компьютере. Прежний локальный вывод валидатора с одной строкой мог относиться к локальному файлу, который не был отправлен в GitHub.
 - Для обучения удалённый runner пока не имеет labels и не может построить supervised dataset из этой записи. Не запускать обучение на псевдометках. Следующий практический шаг — понять, почему локальная разметка не попала в репозиторий, без просьбы повторно размечать кадры.
+
+### Диагностика производительности — реализация в C++ (2026-12-21)
+- В `OnlyKinectSkeletonAdapter` добавлен `OnlyKinectTimingBreakdown`: input conversion, `HumanoidDetector::Update`, `SkeletonEstimator::Update`, total adapter time.
+- В `DepthTrackingFrame` добавлены stage timings для собственного `DepthAnchorDetector` и OnlyKinect, плюс полный `pipeline_total_ms`.
+- C++ recording viewer теперь пишет эти значения в `frame-report.csv` и сводку `summary.md`; прежнее `onlykinect_average_frame_ms` сохранено как legacy rolling-average диагностический показатель, отдельно от нового фактического per-frame времени estimator.
+- Добавлены unit assertions на конечность и неотрицательность таймингов, а также на то, что pipeline total включает anchor detector.
+- Код отправлен в main. GitHub Actions C++ build/test для текущих изменений: run https://github.com/zont-sys/driver4vr-for-stas/actions/runs/50665496247 . На момент записи ожидает выполнения; не считать тесты пройденными, пока run не завершится успешно.
+- Следующий шаг после CI: проверить GCC и Clang, затем прогнать recording report на полном наборе кадров и сравнить stage timings. Только после этого оптимизировать или объединять два full-frame пути.
