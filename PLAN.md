@@ -30,7 +30,7 @@ Kinect v1 / libfreenect
 
 The existing geometry detector remains responsible for fast full-frame person/head/hand proposals. The CPU-only [OnlyKinect](https://github.com/Adixqa/OnlyKinect) segmentation and 3D skeleton estimator supplies the upper-body torso/neck/shoulder/elbow/wrist/palm chain. OnlyKinect is integrated as a vendored MIT subset; its USB backend, GUI and CUDA code are not used.
 
-**Mini neural network training pipeline is implemented:** compact spatial depth-only ROI model, manual-landmark dataset builder, masked training/validation, checkpointing and ONNX export. It refines existing proposals and does not replace full-frame geometry. It is not trained and is not connected to the C++ runtime; head rotation is excluded until angular ground truth exists. See [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md).
+**Mini neural network training pipeline is implemented:** compact spatial depth-only ROI model, manual-landmark dataset builder, masked training/validation, checkpointing and ONNX export. It refines existing proposals and does not replace full-frame geometry. It is not trained and is not connected to the C++ runtime; head rotation is supervised from optional manually labelled head_pose.csv. See [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md).
 
 ## Реализовано
 
