@@ -448,7 +448,8 @@ int main() {
 
         const auto blended_hand = hand_tracker.update(
             Point3f{2.0F, 0.0F, 1.5F}, 0.8F, 1'366'000'000ULL);
-        require(std::abs(blended_hand.position_m.x - 2.0F) <
+        require(blended_hand.state == TrackingState::Observed &&
+                std::abs(blended_hand.position_m.x - 2.0F) <
                 std::abs(reacquired_hand.position_m.x - 2.0F),
                 "successive observations should blend the reacquired point toward its new position");
 

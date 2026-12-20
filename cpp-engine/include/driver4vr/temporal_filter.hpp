@@ -51,6 +51,8 @@ private:
     Point3f last_output_position_{};
     Point3f last_observed_position_{};
     Point3f velocity_mps_{};
+    Point3f reacquisition_target_{};
+    bool reacquiring_{false};
     float last_observed_confidence_{0.0F};
     TrackingState last_state_{TrackingState::Lost};
 };
