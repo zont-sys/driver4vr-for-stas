@@ -60,7 +60,7 @@ The hand model refines a crop already proposed by geometry. It is not a full-fra
 
 - Head supervision: BIWI Kinect depth + 3D head pose.
 - Hand supervision: NYU, MSRA and/or ICVL depth + 3D hand joints, after checking format, license and camera conventions.
-- Local recordings: add a small offline annotation workflow for head center, palm center and wrist on selected real frames. These labels are primarily for local validation and domain calibration; they are not enough alone to supervise all 21 hand joints.
+- Local recordings: use the offline GUI to annotate the head center and all 21 landmarks on each visible hand for selected real frames. These labels can validate the geometric detector and provide real-Kinect domain examples; use public labelled datasets for the broader pose coverage needed to train all joints robustly.
 - Use subject/session-separated train, validation and test splits. Never split adjacent frames from one recording randomly across train and test.
 - Apply Kinect-specific depth augmentation: quantization/noise, missing-depth holes, edge artifacts, ROI scale/translation, partial occlusion and distance variation.
 - Use masked multi-task losses so a head-only dataset does not fabricate hand labels and a hand-only dataset does not fabricate head labels.
