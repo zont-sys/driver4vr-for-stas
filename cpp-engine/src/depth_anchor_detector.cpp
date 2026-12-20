@@ -80,6 +80,67 @@ bool is_boundary_pixel(
            mask[index - width] == 0 || mask[index + width] == 0;
 }
 
+const Component2D* select_body_component(
+    const std::vector<Component2D>& components,
+    std::size_t frame_width,
+    std::size_t frame_height,
+    const DepthAnchorConfig& config) {
+    const double frame_area = static_cast<double>(frame_width) *
+                              static_cast<double>(frame_height);
+    const auto relative_min_area = static_cast<std::size_t>(
+        std::ceil(frame_area * 0.015));
+    const auto minimum_area = std::max(config.min_body_area, relative_min_area);
+
+    const Component2D* best = nullptr;
+    float best_score = 0.55F;
+    for (const auto& component : components) {
+        if (component.area < minimum_area) {
+            continue;
+        }
+
+        // A body candidate must be fully inside the depth image. Components
+        // connected to an image edge are usually walls, floor or nearby clutter.
+        if (component.min_x == 0 || component.min_y == 0 ||
+            component.max_x + 1 >= frame_width ||
+            component.max_y + 1 >= frame_height) {
+            continue;
+        }
+
+        const float box_width =
+            static_cast<float>(component.max_x - component.min_x + 1);
+        const float box_height =
+            static_cast<float>(component.max_y - component.min_y + 1);
+        const float width_fraction = box_width / static_cast<float>(frame_width);
+        const float height_fraction = box_height / static_cast<float>(frame_height);
+        const float aspect = box_width / std::max(1.0F, box_height);
+        const float fill = static_cast<float>(component.area) /
+                           (box_width * box_height);
+
+        if (width_fraction < 0.07F || height_fraction < 0.20F ||
+            aspect < 0.15F || aspect > 2.20F ||
+            fill < 0.06F || fill > 0.98F) {
+            continue;
+        }
+
+        const float area_fraction = static_cast<float>(
+            static_cast<double>(component.area) / frame_area);
+        const float area_score = std::clamp(area_fraction / 0.16F, 0.0F, 1.0F);
+        const float height_score = std::clamp(height_fraction / 0.65F, 0.0F, 1.0F);
+        const float aspect_score = std::clamp(
+            1.0F - std::abs(aspect - 0.65F) / 1.55F, 0.0F, 1.0F);
+        const float fill_score = std::clamp((fill - 0.06F) / 0.55F, 0.0F, 1.0F);
+        const float score = 0.35F * area_score + 0.25F * height_score +
+                            0.20F * aspect_score + 0.20F * fill_score;
+
+        if (score > best_score) {
+            best_score = score;
+            best = &component;
+        }
+    }
+
+    return best;
+}
+
 bool valid_config(const DepthAnchorConfig& config) noexcept {
     const auto valid_fraction = [](float value) {
         return std::isfinite(value) && value > 0.0F && value < 1.0F;
@@ -120,16 +181,13 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
 
     DepthAnchorCandidates output;
     const auto components = find_depth_components(frame, intrinsics, config_.segmentation);
-    const auto body_it = std::find_if(
-        components.begin(), components.end(),
-        [this](const Component2D& component) {
-            return component.area >= config_.min_body_area;
-        });
-    if (body_it == components.end()) {
+    const auto* selected_body = select_body_component(
+        components, frame.width, frame.height, config_);
+    if (selected_body == nullptr) {
         return output;
     }
 
-    const auto& base_body = *body_it;
+    const auto& base_body = *selected_body;
     std::vector<const Component2D*> silhouette_components{&base_body};
 
     // Re-attach nearby, depth-compatible components: an extended arm can be
