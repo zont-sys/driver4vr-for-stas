@@ -9,6 +9,7 @@ on:
       - "tools/verify_person_recordings.py"
       - "tools/validate_landmark_annotations.py"
       - "tools/tests/**"
+      - "training/compact_refiner/**"
       - ".github/workflows/cpp-engine.yml"
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - "tools/verify_person_recordings.py"
       - "tools/validate_landmark_annotations.py"
       - "tools/tests/**"
+      - "training/compact_refiner/**"
       - ".github/workflows/cpp-engine.yml"
   workflow_dispatch:
 
@@ -81,6 +83,13 @@ jobs:
 
       - name: Build all C++ targets
         run: cmake --build build/cpp-engine --parallel 2
+
+      - name: Check compact neural refiner Python syntax (Clang only)
+        if: matrix.compiler == 'clang'
+        run: |
+          python3 -m py_compile \
+            training/compact_refiner/model.py \
+            training/compact_refiner/export_onnx.py
 
       - name: Run unit tests
         run: ctest --test-dir build/cpp-engine --output-on-failure
