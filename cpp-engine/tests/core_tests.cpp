@@ -438,6 +438,30 @@ int main() {
         };
         require(valid_tracked_point(observed_head), "valid observed point should pass validation");
 
+        const TrackedPoint fallback_head{
+            TrackId::Head, Point3f{0.0F, -0.2F, 2.0F}, 0.9F,
+            1'100'000'000ULL, TrackingState::Observed
+        };
+        const TrackedPoint predicted_skeleton_head{
+            TrackId::Head, Point3f{0.1F, -0.2F, 2.0F}, 0.95F,
+            1'133'000'000ULL, TrackingState::Predicted
+        };
+        const auto observed_depth_head_wins = prefer_tracked_point(
+            fallback_head, predicted_skeleton_head);
+        require(observed_depth_head_wins.state == TrackingState::Observed &&
+                std::abs(observed_depth_head_wins.position_m.x) < 1e-6F,
+                "an observed depth head must beat a predicted skeleton head");
+
+        const TrackedPoint lost_skeleton_head{
+            TrackId::Head, Point3f{}, 0.0F,
+            1'166'000'000ULL, TrackingState::Lost
+        };
+        const auto head_fallback_survives = prefer_tracked_point(
+            fallback_head, lost_skeleton_head);
+        require(head_fallback_survives.state == TrackingState::Observed &&
+                std::abs(head_fallback_survives.position_m.z - 2.0F) < 1e-6F,
+                "a lost skeleton head must not erase a valid depth fallback");
+
         const TrackedPoint fallback_left_hand{
             TrackId::LeftHand, Point3f{0.1F, 0.2F, 1.5F}, 0.8F,
             1'100'000'000ULL, TrackingState::Observed
