@@ -108,6 +108,14 @@ struct OnlyKinectSkeletonAdapter::Impl {
         detector.maxDistanceMm = 4500.0F;
         detector.framesToConfirmPerson = 3;
         detector.framesWithHeadToConfirm = 2;
+        // The input is depth-only and Driver4VR's geometry detector already
+        // selects the intended person. Do not discard a stationary user merely
+        // because OnlyKinect cannot collect RGB face/movement proof while the
+        // room background is being learned.
+        detector.dropFurnitureLikePeople = false;
+        detector.framesToProveProvisional = 1'000'000;
+        detector.allowNewPersonAtImageEdge = true;
+        detector.framesStillWithoutHeadToDrop = 1'000'000;
 
         estimator.settings.maximumSkeletons = 2;
         estimator.settings.handStates = false;
@@ -155,12 +163,15 @@ struct OnlyKinectSkeletonAdapter::Impl {
         std::size_t min_x,
         std::size_t min_y,
         std::size_t max_x,
-        std::size_t max_y) const noexcept {
+        std::size_t max_y,
+        float& selected_iou) const noexcept {
         const auto& people = detector.GetTrackedPeople();
+        selected_iou = 0.0F;
         if (people.empty()) {
             return -1;
         }
         if (!bounds_valid || people.size() == 1U) {
+            selected_iou = 1.0F;
             return people.front().id;
         }
 
@@ -175,13 +186,12 @@ struct OnlyKinectSkeletonAdapter::Impl {
                 best_id = person.id;
             }
         }
+        selected_iou = best_overlap;
         if (best_overlap >= 0.02F) {
             return best_id;
         }
 
-        // If the two detectors use slightly different silhouette boundaries,
-        // a single upstream skeleton is still an unambiguous match.
-        return people.size() == 1U ? people.front().id : -1;
+        return -1;
     }
 
     UpperBodySkeleton convert(
@@ -242,6 +252,8 @@ struct OnlyKinectSkeletonAdapter::Impl {
         prepare_frame(frame, intrinsics);
         (void)detector.Update(upstream_frame);
         const auto segmentation = detector.GetBodySegmentation();
+        const auto& detected_people = detector.GetTrackedPeople();
+        const std::size_t segmented_people = segmentation ? segmentation->people.size() : 0U;
         const double seconds = static_cast<double>(timestamp_ns) / 1'000'000'000.0;
         estimator.Update(segmentation, upstream_frame, seconds);
 
@@ -249,12 +261,18 @@ struct OnlyKinectSkeletonAdapter::Impl {
         quality = estimator.GetQualityLevel();
 
         const auto skeletons = estimator.GetSkeletons();
-        if (skeletons.empty()) {
-            return {};
-        }
+        float selected_iou = 0.0F;
         const int selected_id = select_person_id(
             selected_bounds_valid, selected_min_x, selected_min_y,
-            selected_max_x, selected_max_y);
+            selected_max_x, selected_max_y, selected_iou);
+        if (skeletons.empty()) {
+            UpperBodySkeleton empty;
+            empty.upstream_detected_people = static_cast<int>(detected_people.size());
+            empty.upstream_segmented_people = static_cast<int>(segmented_people);
+            empty.upstream_skeleton_count = 0;
+            empty.selected_person_iou = selected_iou;
+            return empty;
+        }
 
         const SkeletonEstimator::Skeleton* selected = nullptr;
         for (const auto& skeleton : skeletons) {
@@ -267,9 +285,19 @@ struct OnlyKinectSkeletonAdapter::Impl {
             selected = &skeletons.front();
         }
         if (selected == nullptr) {
-            return {};
+            UpperBodySkeleton empty;
+            empty.upstream_detected_people = static_cast<int>(detected_people.size());
+            empty.upstream_segmented_people = static_cast<int>(segmented_people);
+            empty.upstream_skeleton_count = static_cast<int>(skeletons.size());
+            empty.selected_person_iou = selected_iou;
+            return empty;
         }
-        return convert(*selected, timestamp_ns);
+        UpperBodySkeleton output = convert(*selected, timestamp_ns);
+        output.upstream_detected_people = static_cast<int>(detected_people.size());
+        output.upstream_segmented_people = static_cast<int>(segmented_people);
+        output.upstream_skeleton_count = static_cast<int>(skeletons.size());
+        output.selected_person_iou = selected_iou;
+        return output;
     }
 
     void reset() noexcept {
