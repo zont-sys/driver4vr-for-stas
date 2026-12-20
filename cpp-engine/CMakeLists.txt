@@ -8,6 +8,7 @@ add_library(driver4vr_core
     src/depth_frame.cpp
     src/depth_processing.cpp
     src/pgm_sequence.cpp
+    src/camera_calibration.cpp
 )
 target_include_directories(driver4vr_core PUBLIC include)
 target_compile_features(driver4vr_core PUBLIC cxx_std_20)
