@@ -37,6 +37,11 @@ struct DepthAnchorCandidates {
     std::optional<AnchorCandidate> head;
     std::vector<AnchorCandidate> hands; // unordered; semantic IDs are assigned later
     std::size_t body_area{};
+    float body_width_mm{};
+    float body_height_mm{};
+    float body_depth_mm{};
+    std::size_t scene_plane_count{};
+    bool floor_geometry_valid{false};
     bool body_found{false};
 };
 
