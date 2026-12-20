@@ -19,6 +19,7 @@ struct DepthTrackingFrame {
     TrackedPoint left_hand{TrackId::LeftHand};
     TrackedPoint right_hand{TrackId::RightHand};
     bool body_found{false};
+    std::size_t body_area{};
     bool body_size_valid{false};
     bool body_bounds_valid{false};
     std::size_t body_min_x_px{};
