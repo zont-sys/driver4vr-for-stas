@@ -183,33 +183,31 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
 
     const float body_width = static_cast<float>(body_max_x - body_min_x + 1);
     const float body_height = static_cast<float>(body_max_y - body_min_y + 1);
-    // Keep the torso-derived centre stable when a single detached arm extends
-    // the silhouette bounds; otherwise the head ROI drifts toward that arm.
+    // The head ROI must come from the main torso/head component. Detached,
+    // raised arms may extend the union's bounds far above the actual head.
     const float body_center_x = base_center_x;
-    const float body_top = static_cast<float>(body_min_y);
-    const float head_bottom = body_top + body_height * config_.head_top_fraction;
-    const float head_half_width = body_width * config_.head_half_width_fraction;
+    const float head_top = static_cast<float>(base_body.min_y);
+    const float head_bottom = head_top + base_height * config_.head_top_fraction;
+    const float head_half_width = base_width * config_.head_half_width_fraction;
 
     // 1. Head: robust median of valid pixels in the top, body-relative,
     // central cap. The ROI follows the detected silhouette, not fixed pixels.
     std::vector<PixelSample> head_samples;
     head_samples.reserve(config_.min_head_pixels * 4);
-    for (const auto* component : silhouette_components) {
-        for (const auto pixel_index : component->pixel_indices) {
-            const auto x = pixel_index % width;
-            const auto y = pixel_index / width;
-            const float fx = static_cast<float>(x);
-            const float fy = static_cast<float>(y);
-            if (fy > head_bottom || std::abs(fx - body_center_x) > head_half_width) {
-                continue;
-            }
-            const auto depth = frame.depth_mm[pixel_index];
-            if (depth < config_.segmentation.min_depth_mm ||
-                depth > config_.segmentation.max_depth_mm) {
-                continue;
-            }
-            head_samples.push_back(PixelSample{fx, fy, depth});
+    for (const auto pixel_index : base_body.pixel_indices) {
+        const auto x = pixel_index % width;
+        const auto y = pixel_index / width;
+        const float fx = static_cast<float>(x);
+        const float fy = static_cast<float>(y);
+        if (fy > head_bottom || std::abs(fx - body_center_x) > head_half_width) {
+            continue;
         }
+        const auto depth = frame.depth_mm[pixel_index];
+        if (depth < config_.segmentation.min_depth_mm ||
+            depth > config_.segmentation.max_depth_mm) {
+            continue;
+        }
+        head_samples.push_back(PixelSample{fx, fy, depth});
     }
 
     if (head_samples.size() >= config_.min_head_pixels) {
