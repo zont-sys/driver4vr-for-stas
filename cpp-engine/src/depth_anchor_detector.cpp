@@ -363,6 +363,121 @@ bool is_boundary_pixel(
            mask[index - width] == 0 || mask[index + width] == 0;
 }
 
+std::optional<AnchorCandidate> sample_body_patch(
+    const DepthFrame& frame,
+    const std::vector<std::uint8_t>& body_mask,
+    const CameraIntrinsics& intrinsics,
+    float center_x,
+    float center_y,
+    float radius_x,
+    float radius_y) {
+    std::vector<PixelSample> samples;
+    const int x0 = std::max(0, static_cast<int>(std::floor(center_x - radius_x)));
+    const int x1 = std::min(static_cast<int>(frame.width) - 1,
+                            static_cast<int>(std::ceil(center_x + radius_x)));
+    const int y0 = std::max(0, static_cast<int>(std::floor(center_y - radius_y)));
+    const int y1 = std::min(static_cast<int>(frame.height) - 1,
+                            static_cast<int>(std::ceil(center_y + radius_y)));
+    const float radius_x_squared = radius_x * radius_x;
+    const float radius_y_squared = radius_y * radius_y;
+    samples.reserve(64U);
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const float dx = static_cast<float>(x) - center_x;
+            const float dy = static_cast<float>(y) - center_y;
+            if (dx * dx > radius_x_squared || dy * dy > radius_y_squared) {
+                continue;
+            }
+            const auto index = static_cast<std::size_t>(y) * frame.width +
+                               static_cast<std::size_t>(x);
+            if (body_mask[index] == 0U) {
+                continue;
+            }
+            const auto depth = frame.depth_mm[index];
+            if (depth < 350U || depth > 4500U) {
+                continue;
+            }
+            samples.push_back(PixelSample{
+                static_cast<float>(x), static_cast<float>(y), depth
+            });
+        }
+    }
+    if (samples.size() < 3U) {
+        return std::nullopt;
+    }
+    const float support = std::min(
+        1.0F, static_cast<float>(samples.size()) / 24.0F);
+    const float confidence = 0.30F + 0.28F * support;
+    return make_candidate(samples, intrinsics, confidence);
+}
+
+std::pair<std::optional<AnchorCandidate>, std::optional<AnchorCandidate>>
+estimate_camera_relative_shoulders(
+    const DepthFrame& frame,
+    const std::vector<std::uint8_t>& body_mask,
+    const Component2D& body,
+    const CameraIntrinsics& intrinsics,
+    float head_center_y) {
+    const float body_height = static_cast<float>(body.max_y - body.min_y + 1U);
+    const float body_width = static_cast<float>(body.max_x - body.min_x + 1U);
+    if (body_height < 40.0F || body_width < 16.0F) {
+        return {};
+    }
+
+    const float lower_y = static_cast<float>(body.min_y) + body_height * 0.17F;
+    const float upper_y = static_cast<float>(body.min_y) + body_height * 0.36F;
+    const float proposed_y = std::clamp(
+        head_center_y + body_height * 0.09F, lower_y, upper_y);
+    const int band_radius = std::max(2, static_cast<int>(std::lround(body_height * 0.025F)));
+    const int row_start = std::max(
+        static_cast<int>(body.min_y), static_cast<int>(std::floor(proposed_y)) - band_radius);
+    const int row_end = std::min(
+        static_cast<int>(body.max_y), static_cast<int>(std::ceil(proposed_y)) + band_radius);
+
+    std::vector<float> row_centers;
+    std::vector<float> row_widths;
+    row_centers.reserve(static_cast<std::size_t>(row_end - row_start + 1));
+    row_widths.reserve(row_centers.capacity());
+    for (int y = row_start; y <= row_end; ++y) {
+        int min_x = static_cast<int>(frame.width);
+        int max_x = -1;
+        std::size_t count = 0U;
+        for (std::size_t x = body.min_x; x <= body.max_x; ++x) {
+            const auto index = static_cast<std::size_t>(y) * frame.width + x;
+            if (body_mask[index] == 0U) {
+                continue;
+            }
+            min_x = std::min(min_x, static_cast<int>(x));
+            max_x = std::max(max_x, static_cast<int>(x));
+            ++count;
+        }
+        if (max_x > min_x && count >= 4U) {
+            row_centers.push_back((static_cast<float>(min_x) + max_x) * 0.5F);
+            row_widths.push_back(static_cast<float>(max_x - min_x + 1));
+        }
+    }
+    if (row_centers.empty()) {
+        return {};
+    }
+
+    const float torso_center_x = median_coordinate(row_centers);
+    const float shoulder_row_width = median_coordinate(row_widths);
+    const float half_span = std::clamp(
+        shoulder_row_width * 0.34F, 7.0F, std::max(7.0F, body_width * 0.28F));
+    const float radius_x = std::max(3.0F, half_span * 0.22F);
+    const float radius_y = std::max(3.0F, body_height * 0.025F);
+
+    // These are silhouette-derived shoulder anchors, not exact anatomical
+    // joint labels. The downstream skeleton marks their source accordingly.
+    auto camera_left = sample_body_patch(
+        frame, body_mask, intrinsics, torso_center_x - half_span,
+        proposed_y, radius_x, radius_y);
+    auto camera_right = sample_body_patch(
+        frame, body_mask, intrinsics, torso_center_x + half_span,
+        proposed_y, radius_x, radius_y);
+    return {std::move(camera_left), std::move(camera_right)};
+}
+
 const Component2D* select_body_component(
     const std::vector<Component2D>& components,
     std::size_t frame_width,
@@ -626,7 +741,18 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
         output.head = make_candidate(head_samples, intrinsics, head_confidence);
     }
 
-    // 2. Hands: inspect silhouette boundary from the top of the usable
+    // 2. Approximate shoulder anchors from a narrow upper-torso depth band.
+    // These proposals are camera-relative; anatomical sides are assigned only
+    // after the explicit hand calibration in the tracking pipeline.
+    const float shoulder_reference_y = output.head
+        ? output.head->center_y_px
+        : static_cast<float>(base_body.min_y) + base_height * 0.08F;
+    auto shoulders = estimate_camera_relative_shoulders(
+        frame, body_mask, base_body, intrinsics, shoulder_reference_y);
+    output.shoulder_camera_left = std::move(shoulders.first);
+    output.shoulder_camera_right = std::move(shoulders.second);
+
+    // 3. Hands: inspect silhouette boundary from the top of the usable
     // body region down to the lower-body cutoff. Raised hands stay eligible.
     struct HandProposal {
         AnchorCandidate candidate;
