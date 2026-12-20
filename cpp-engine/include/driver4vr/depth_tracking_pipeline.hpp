@@ -25,6 +25,12 @@ struct DepthTrackingFrame {
     bool hand_identity_available{false};
     int onlykinect_quality_level{};
     float onlykinect_average_frame_ms{};
+    float depth_anchor_detector_ms{};
+    float onlykinect_input_conversion_ms{};
+    float onlykinect_detector_ms{};
+    float onlykinect_estimator_ms{};
+    float onlykinect_total_ms{};
+    float pipeline_total_ms{};
     bool body_found{false};
     std::size_t body_area{};
     bool body_size_valid{false};
