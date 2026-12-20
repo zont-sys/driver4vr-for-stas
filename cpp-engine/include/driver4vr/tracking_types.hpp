@@ -17,7 +17,16 @@ enum class TrackId : std::uint8_t {
     LeftShoulder,
     RightShoulder,
     LeftElbow,
-    RightElbow
+    RightElbow,
+    SpineBase,
+    SpineMid,
+    SpineShoulder,
+    LeftWrist,
+    RightWrist,
+    LeftHandTip,
+    RightHandTip,
+    LeftThumb,
+    RightThumb
 };
 
 enum class TrackingState : std::uint8_t {
@@ -62,14 +71,30 @@ struct TrackedJoint {
 };
 
 struct UpperBodySkeleton {
+    bool valid{false};
+    bool anatomical_sides_valid{false};
+    int upstream_person_id{-1};
+    int tracked_joints{};
+    int inferred_joints{};
+    float mean_confidence{};
+    float yaw_degrees{};
+
+    TrackedJoint spine_base{TrackedPoint{TrackId::SpineBase}};
+    TrackedJoint spine_mid{TrackedPoint{TrackId::SpineMid}};
+    TrackedJoint spine_shoulder{TrackedPoint{TrackId::SpineShoulder}};
     TrackedJoint neck{TrackedPoint{TrackId::Neck}};
-    TrackedJoint left_shoulder{TrackedPoint{TrackId::LeftShoulder}, JointSource::DepthGeometry};
-    TrackedJoint right_shoulder{TrackedPoint{TrackId::RightShoulder}, JointSource::DepthGeometry};
+    TrackedJoint left_shoulder{TrackedPoint{TrackId::LeftShoulder}};
     TrackedJoint left_elbow{TrackedPoint{TrackId::LeftElbow}};
+    TrackedJoint left_wrist{TrackedPoint{TrackId::LeftWrist}};
+    TrackedJoint left_hand{TrackedPoint{TrackId::LeftHand}};
+    TrackedJoint left_hand_tip{TrackedPoint{TrackId::LeftHandTip}};
+    TrackedJoint left_thumb{TrackedPoint{TrackId::LeftThumb}};
+    TrackedJoint right_shoulder{TrackedPoint{TrackId::RightShoulder}};
     TrackedJoint right_elbow{TrackedPoint{TrackId::RightElbow}};
-    TrackedJoint left_hand{TrackedPoint{TrackId::LeftHand}, JointSource::HandProposal};
-    TrackedJoint right_hand{TrackedPoint{TrackId::RightHand}, JointSource::HandProposal};
-    bool anatomical_sides_calibrated{false};
+    TrackedJoint right_wrist{TrackedPoint{TrackId::RightWrist}};
+    TrackedJoint right_hand{TrackedPoint{TrackId::RightHand}};
+    TrackedJoint right_hand_tip{TrackedPoint{TrackId::RightHandTip}};
+    TrackedJoint right_thumb{TrackedPoint{TrackId::RightThumb}};
 };
 
 [[nodiscard]] bool valid_tracked_point(const TrackedPoint& point) noexcept;
