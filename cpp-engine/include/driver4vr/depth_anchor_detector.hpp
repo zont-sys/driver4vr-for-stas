@@ -42,6 +42,7 @@ struct DepthAnchorCandidates {
     float body_depth_mm{};
     std::size_t scene_plane_count{};
     bool floor_geometry_valid{false};
+    bool head_profile_used{false};
     bool body_found{false};
 };
 
