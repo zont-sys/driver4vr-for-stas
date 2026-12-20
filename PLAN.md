@@ -81,6 +81,18 @@ Geometry is the mandatory full-frame detector. Optional ONNX models may refine c
 
 Это положительные примеры с широкими допустимыми диапазонами физических габаритов, а не точная анатомическая разметка. Показатель двух кандидатов означает наличие двух геометрических proposals, не подтверждает, что точки совпали с центрами ладоней. LEFT/RIGHT correctness, координатная ошибка и устойчивость при crossing пока не имеют ground-truth оценки.
 
+## Offline GUI и отчёт по каждому кадру
+
+- [x] Добавлен C++ OpenCV recording viewer, работающий без подключённого Kinect и без инициализации libfreenect.
+- [x] Просмотр записи с паузой, покадровым шагом, restart и управлением скоростью.
+- [x] Overlay выбранного человека (bounding box), головы и неупорядоченных hand proposals H1/H2.
+- [x] Передача bounding box, body area, физических размеров и head-profile diagnostics из detector в GUI/report pipeline.
+- [x] Полный CSV-отчёт по каждому кадру и Markdown summary через клавишу E.
+- [x] Headless export тем же C++ executable через --export-report-only.
+- [x] CI собирает offline viewer и экспортирует полный per-frame C++ отчёт как artifact.
+
+GUI показывает текущие detector proposals. H1/H2 не являются анатомическими LEFT/RIGHT без явной калибровки; наличие двух proposals не является доказательством точной локализации ладоней. Следующий шаг — просмотр проблемных кадров и добавление размеченных 2D/3D точек головы/кистей.
+
 ## Автоматическая проверка записей
 
 `tools/verify_person_recordings.py`:
