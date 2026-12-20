@@ -21,7 +21,7 @@ DepthFrame (uint16, миллиметры) + factory intrinsics + timestamps
 depth-adaptive 3D clustering
         |
         v
-person component selection by physical geometry + temporal bbox continuity
+person component selection by physical geometry + soft temporal bbox preference (not a full multi-person identity tracker)
         |-- head profile: cap -> neck -> shoulders
         |-- safe 2D head fallback
         |-- up to two unordered hand proposals
