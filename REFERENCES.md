@@ -26,3 +26,4 @@ These projects inform the maintained native implementation. They are references,
 ## Dataset references
 
 Datasets researched during the archived Python prototype are listed in [legacy/DATASETS.md](legacy/DATASETS.md). BIWI may inform head position/orientation; NYU/MSRA/ICVL-style datasets may inform hand pose. Verify data terms and camera/calibration differences before training or redistribution. Synthetic-only metrics are never accepted as real Kinect accuracy.
+\n## Upper-body skeletal tracking\n\n- [OnlyKinect](https://github.com/Adixqa/OnlyKinect) — MIT-licensed cross-platform Kinect v1/v2 tracking. Driver4VR vendors only its depth-based `HumanoidDetector`, `SkeletonEstimator`, related headers and original MIT license at commit `e93796bc266ad668b907632aa0740106f5613ed2`.\n
