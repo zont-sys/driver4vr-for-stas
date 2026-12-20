@@ -102,9 +102,23 @@ private:
 
         self->latest_frame_.width = width;
         self->latest_frame_.height = height;
-        self->latest_frame_.depth_mm.assign(first, first + pixel_count);
+        if (self->latest_frame_.depth_mm.size() != pixel_count) {
+            self->latest_frame_.depth_mm.resize(pixel_count);
+        }
+        std::copy(first, first + pixel_count, self->latest_frame_.depth_mm.begin());
+
+        const auto received_at = Clock::now();
+        ++self->capture_frame_count_;
+        const double fps_elapsed = std::chrono::duration<double>(
+            received_at - self->capture_fps_window_start_).count();
+        if (fps_elapsed >= 1.0) {
+            self->capture_fps_ = static_cast<double>(self->capture_frame_count_) / fps_elapsed;
+            self->capture_frame_count_ = 0;
+            self->capture_fps_window_start_ = received_at;
+        }
+
         self->sensor_timestamp_ms_ = timestamp;
-        self->received_at_ = Clock::now();
+        self->received_at_ = received_at;
         ++self->frame_index_;
         self->has_frame_ = true;
     }
@@ -204,16 +218,8 @@ private:
         const double age_ms = std::chrono::duration<double, std::milli>(now - received_at_).count();
         const double render_ms = std::chrono::duration<double, std::milli>(now - render_start).count();
 
-        ++fps_frame_count_;
-        const double fps_elapsed = std::chrono::duration<double>(now - fps_window_start_).count();
-        if (fps_elapsed >= 1.0) {
-            fps_ = static_cast<double>(fps_frame_count_) / fps_elapsed;
-            fps_frame_count_ = 0;
-            fps_window_start_ = now;
-        }
-
         std::ostringstream line1;
-        line1 << std::fixed << std::setprecision(1) << "FPS: " << fps_
+        line1 << std::fixed << std::setprecision(1) << "Capture FPS: " << capture_fps_
               << "   Render: " << std::setprecision(2) << render_ms << " ms"
               << "   Frame age: " << age_ms << " ms";
         cv::putText(color, line1.str(), cv::Point(12, 24),
@@ -272,12 +278,12 @@ private:
 
     driver4vr::DepthFrame latest_frame_;
     Clock::time_point received_at_{};
-    Clock::time_point fps_window_start_{Clock::now()};
+    Clock::time_point capture_fps_window_start_{Clock::now()};
     std::uint32_t sensor_timestamp_ms_{0};
     std::uint64_t frame_index_{0};
     std::uint64_t saved_frame_count_{0};
-    std::uint64_t fps_frame_count_{0};
-    double fps_{0.0};
+    std::uint64_t capture_frame_count_{0};
+    double capture_fps_{0.0};
     std::filesystem::path session_directory_;
 };
 
