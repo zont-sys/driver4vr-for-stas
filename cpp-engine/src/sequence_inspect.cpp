@@ -1,4 +1,5 @@
 #include "driver4vr/camera_calibration.hpp"
+#include "driver4vr/depth_anchor_detector.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include "driver4vr/pgm_sequence.hpp"
 
@@ -33,21 +34,35 @@ int main(int argc, char** argv) {
         std::cout << "Frames: " << sequence.frame_count()
                   << " (lexicographical filename order)\n";
 
+        driver4vr::DepthAnchorDetector detector;
         std::size_t frame_index = 0;
         while (const auto frame = sequence.next()) {
-            const auto components = driver4vr::find_depth_components(*frame, intrinsics);
+            const auto anchors = detector.detect(*frame, intrinsics);
             std::cout << std::fixed << std::setprecision(3)
                       << "frame=" << frame_index
                       << " file=" << sequence.current_path().filename().string()
                       << " size=" << frame->width << "x" << frame->height
-                      << " components=" << components.size();
+                      << " body=" << (anchors.body_found ? "yes" : "no")
+                      << " body_area=" << anchors.body_area;
 
-            if (!components.empty()) {
-                const auto& largest = components.front();
-                std::cout << " largest_area=" << largest.area
-                          << " center_px=(" << largest.center_x << ',' << largest.center_y << ')'
-                          << " xyz_m=(" << largest.center_3d_m.x << ','
-                          << largest.center_3d_m.y << ',' << largest.center_3d_m.z << ')';
+            if (anchors.head) {
+                std::cout << " head_px=(" << anchors.head->center_x_px << ','
+                          << anchors.head->center_y_px << ") head_xyz_m=("
+                          << anchors.head->position_m.x << ',' << anchors.head->position_m.y
+                          << ',' << anchors.head->position_m.z << ") head_conf="
+                          << anchors.head->confidence;
+            } else {
+                std::cout << " head=lost";
+            }
+
+            std::cout << " hand_candidates=" << anchors.hands.size();
+            for (std::size_t i = 0; i < anchors.hands.size(); ++i) {
+                const auto& hand = anchors.hands[i];
+                std::cout << " hand" << i << "_px=(" << hand.center_x_px << ','
+                          << hand.center_y_px << ") hand" << i << "_xyz_m=("
+                          << hand.position_m.x << ',' << hand.position_m.y << ','
+                          << hand.position_m.z << ") hand" << i << "_conf="
+                          << hand.confidence;
             }
             std::cout << '\n';
             ++frame_index;
