@@ -5,6 +5,7 @@
 #include "SkeletonEstimator.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -15,6 +16,26 @@ namespace driver4vr {
 namespace {
 
 using UpstreamJoint = Humanoid::JointType;
+
+class ScopedMilliseconds {
+public:
+    explicit ScopedMilliseconds(float& destination) noexcept
+        : destination_(destination), start_(std::chrono::steady_clock::now()) {
+        destination_ = 0.0F;
+    }
+
+    ~ScopedMilliseconds() {
+        destination_ = std::chrono::duration<float, std::milli>(
+            std::chrono::steady_clock::now() - start_).count();
+    }
+
+    ScopedMilliseconds(const ScopedMilliseconds&) = delete;
+    ScopedMilliseconds& operator=(const ScopedMilliseconds&) = delete;
+
+private:
+    float& destination_;
+    std::chrono::steady_clock::time_point start_;
+};
 
 TrackedJoint convert_joint(
     const SkeletonEstimator::JointData& input,
@@ -95,6 +116,7 @@ struct OnlyKinectSkeletonAdapter::Impl {
     ::DepthFrame upstream_frame;
     float average_ms{};
     int quality{};
+    OnlyKinectTimingBreakdown timing{};
 
     Impl() {
         // Driver4VR currently targets Kinect v1 depth-only capture. Keep this
@@ -250,13 +272,24 @@ struct OnlyKinectSkeletonAdapter::Impl {
         std::size_t selected_min_y,
         std::size_t selected_max_x,
         std::size_t selected_max_y) {
-        prepare_frame(frame, intrinsics);
-        (void)detector.Update(upstream_frame);
+        timing = {};
+        ScopedMilliseconds total_timer(timing.total_ms);
+        {
+            ScopedMilliseconds conversion_timer(timing.input_conversion_ms);
+            prepare_frame(frame, intrinsics);
+        }
+        {
+            ScopedMilliseconds detector_timer(timing.detector_ms);
+            (void)detector.Update(upstream_frame);
+        }
         const auto segmentation = detector.GetBodySegmentation();
         const auto& detected_people = detector.GetTrackedPeople();
         const std::size_t segmented_people = segmentation ? segmentation->people.size() : 0U;
         const double seconds = static_cast<double>(timestamp_ns) / 1'000'000'000.0;
-        estimator.Update(segmentation, upstream_frame, seconds);
+        {
+            ScopedMilliseconds estimator_timer(timing.estimator_ms);
+            estimator.Update(segmentation, upstream_frame, seconds);
+        }
 
         average_ms = estimator.GetAverageFrameMs();
         quality = estimator.GetQualityLevel();
@@ -307,6 +340,7 @@ struct OnlyKinectSkeletonAdapter::Impl {
         estimator.Reset();
         average_ms = 0.0F;
         quality = 0;
+        timing = {};
         upstream_frame = ::DepthFrame{};
     }
 };
@@ -344,6 +378,10 @@ float OnlyKinectSkeletonAdapter::average_frame_ms() const noexcept {
 
 int OnlyKinectSkeletonAdapter::quality_level() const noexcept {
     return impl_ ? impl_->quality : 0;
+}
+
+OnlyKinectTimingBreakdown OnlyKinectSkeletonAdapter::timings() const noexcept {
+    return impl_ ? impl_->timing : OnlyKinectTimingBreakdown{};
 }
 
 } // namespace driver4vr
