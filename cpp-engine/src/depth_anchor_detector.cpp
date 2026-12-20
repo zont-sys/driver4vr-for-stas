@@ -519,6 +519,7 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     float head_confidence = 0.0F;
     if (const auto profile = detect_head_vertical_profile(
             frame, base_body, intrinsics, scene_model_, config_.min_head_pixels)) {
+        output.head_profile_used = true;
         head_samples = profile->pixels;
         head_confidence = profile->confidence;
     } else {
