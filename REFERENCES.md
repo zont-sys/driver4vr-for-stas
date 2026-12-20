@@ -14,6 +14,7 @@ These projects inform the maintained native implementation. They are references,
 - [ONNX Runtime](https://onnxruntime.ai/) — Optional C++ inference for portable ONNX models; CPU remains the required baseline, CUDA is optional.
 - [NVIDIA A2J Hand Pose Estimation](https://github.com/NVIDIA-AI-IOT/a2j_handpose_3d) — Candidate hand/finger joint refiner for cropped Depth ROIs. It is not a full-frame two-hand detector; verify the current model format, operators and licence before integration.
 - [HandTracker_KinectV1](https://github.com/jonasfehr/HandTracker_KinectV1) — Historical Kinect v1 palm/contour and depth-geometry ideas; port algorithms selectively rather than importing its legacy framework stack.
+- [Skeltrack C++](https://github.com/mdgomes/skeltrack) — Historical depth-only skeleton algorithm. Useful ideas: select a foreground component around a calibrated/focus point instead of blindly taking the largest blob; build a reduced 3D depth graph; use geodesic/Dijkstra distances and torso/shoulder geometry to propose head and hand extrema. The repository dates to 2013 and explicitly says the C++ port is not guaranteed to be optimized. Treat it as an algorithm reference, not a runtime dependency; retain our explicit anatomical hand calibration and temporal 3D identity tracker.
 
 ## Dataset references
 
