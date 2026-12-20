@@ -61,6 +61,16 @@ Press **S** to save the current depth frame. Files are written under `recordings
 
 Press **Q** or **Esc** to close the viewer. Invalid depth pixels are shown as black. The displayed Capture FPS is counted in the libfreenect depth callback, not inferred from GUI refreshes. Render time is host-side colourisation/render preparation time, and frame age is the time elapsed since the callback delivered that frame. These measurements do not represent calibrated sensor-to-display latency.
 
+## Live head/hand viewer controls
+
+The live viewer now runs the geometric head/hand pipeline and draws the head plus hand candidates/tracks on the depth-colour image.
+
+- Press \`C\` to begin hand identity calibration.
+- The two unordered candidates are labelled \`H1\` and \`H2\`.
+- Press \`1\` when \`H1\` is your anatomical LEFT hand, or \`2\` when \`H2\` is your anatomical LEFT hand. The other candidate becomes RIGHT.
+- After calibration, the overlay shows \`LEFT\` and \`RIGHT\`. A question mark indicates a predicted rather than directly observed position.
+- If the tracks become ambiguous after a longer disappearance, do not trust a guessed identity; calibrate again with \`C\`.
+
 ## Recorded depth sequence playback
 
 The sequence reader consumes every `.pgm` file in a directory in lexicographical filename order. The Kinect viewer already writes zero-padded names such as `depth_000001.pgm`, preserving capture order. It also writes `camera_intrinsics.txt`, derived from libfreenect's device-specific factory camera-to-world calibration. The sequence inspector loads this file automatically. Every frame must have the same dimensions; a mismatch is reported instead of being silently accepted. If calibration metadata is absent, the inspector warns and falls back to provisional intrinsics.
