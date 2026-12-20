@@ -83,7 +83,7 @@
 
 ### Immediate engineering prerequisites
 
-1. [ ] Add a deterministic recorded-depth sequence/playback source so every detector change can be replayed against identical real Kinect frames.
+1. [x] Add deterministic PGM sequence playback: lexicographical ordering, EOF, rewind, optional looping, consistent-dimension checks, CTest coverage, and a per-frame sequence inspector. Clang/GCC build and test execution still need to be confirmed on the user's machine.
 2. [ ] Add a proper Kinect camera calibration path. Replace provisional camera intrinsics with measured/validated parameters; keep all internal positions in metres and preserve the original depth in millimetres.
 3. [ ] Define a common C++ tracking result for head and hands: 3D position, confidence, timestamp, and `observed` / `predicted` / `lost` state. Keep orientation confidence separate from position confidence.
 
