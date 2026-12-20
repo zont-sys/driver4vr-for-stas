@@ -28,7 +28,7 @@ struct Quaternionf {
     float z{};
 };
 
-// Position is in camera-space metres. Timestamp is monotonic nanoseconds.
+// Position is in Kinect optical camera-space metres (+X right, +Y down, +Z forward). Timestamp is monotonic nanoseconds.
 // Lost points carry zero position confidence; their position is only the last
 // bounded estimate and must not be interpreted as a current observation.
 struct TrackedPoint {
