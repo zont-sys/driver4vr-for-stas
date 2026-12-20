@@ -34,6 +34,9 @@ CSV_FIELDS = [
 SPLIT_TRAIN = 0
 SPLIT_VALIDATION = 1
 SPLIT_TEST = 2
+HEAD_POSE_FIELDS = [
+    "frame_number", "filename", "yaw_deg", "pitch_deg", "roll_deg",
+]
 
 
 def read_pgm(path: Path) -> np.ndarray:
@@ -144,6 +147,60 @@ def load_annotations(path: Path) -> dict[str, dict[str, dict[str, str]]]:
     return annotations
 
 
+def load_head_pose_annotations(path: Path) -> dict[str, dict[str, float | int]]:
+    """Load optional user-labelled camera-space head angles."""
+    if not path.is_file():
+        return {}
+    result: dict[str, dict[str, float | int]] = {}
+    with path.open("r", encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != HEAD_POSE_FIELDS:
+            raise ValueError(
+                f"{path}: unsupported header; expected {','.join(HEAD_POSE_FIELDS)}"
+            )
+        for line_number, row in enumerate(reader, start=2):
+            filename = row["filename"]
+            if not filename or Path(filename).name != filename or filename in result:
+                raise ValueError(f"{path}:{line_number}: invalid or duplicate filename")
+            try:
+                frame_number = int(row["frame_number"])
+                angles = [float(row[name]) for name in ("yaw_deg", "pitch_deg", "roll_deg")]
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{path}:{line_number}: invalid frame number or angles") from exc
+            if frame_number < 1 or not all(
+                math.isfinite(angle) and -180.0 <= angle <= 180.0 for angle in angles
+            ):
+                raise ValueError(f"{path}:{line_number}: angles must be finite and in [-180,180]")
+            result[filename] = {
+                "frame_number": frame_number,
+                "yaw_deg": angles[0],
+                "pitch_deg": angles[1],
+                "roll_deg": angles[2],
+            }
+    return result
+
+
+def euler_zyx_to_rotation_6d(
+    yaw_deg: float, pitch_deg: float, roll_deg: float
+) -> np.ndarray:
+    """R = Rz(roll) @ Ry(yaw) @ Rx(pitch); store the first two matrix rows."""
+    yaw, pitch, roll = map(math.radians, (yaw_deg, pitch_deg, roll_deg))
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cx, sx = math.cos(pitch), math.sin(pitch)
+    cz, sz = math.cos(roll), math.sin(roll)
+    return np.asarray(
+        [
+            cz * cy,
+            cz * sy * sx - sz * cx,
+            cz * sy * cx + sz * sx,
+            sz * cy,
+            sz * sy * sx + cz * cx,
+            sz * sy * cx - cz * sx,
+        ],
+        dtype=np.float32,
+    )
+
+
 def valid_depth_values(image: np.ndarray, min_mm: int, max_mm: int) -> np.ndarray:
     return image[(image >= min_mm) & (image <= max_mm)]
 
@@ -225,6 +282,8 @@ def make_sample(
     task: int,
     session_id: str,
     frame_number: int,
+    filename: str,
+    head_poses: dict[str, dict[str, float | int]],
     rng: random.Random,
     min_mm: int,
     max_mm: int,
@@ -309,8 +368,24 @@ def make_sample(
 
     if not coord_mask.any() and not depth_mask.any():
         return None
+
+    head_rotation_6d = np.asarray(
+        [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], dtype=np.float32
+    )
+    head_rotation_mask = False
+    pose = head_poses.get(filename) if task == 0 else None
+    if pose is not None and int(pose["frame_number"]) == frame_number:
+        head_rotation_6d = euler_zyx_to_rotation_6d(
+            float(pose["yaw_deg"]),
+            float(pose["pitch_deg"]),
+            float(pose["roll_deg"]),
+        )
+        head_rotation_mask = True
+
     return {
         "image": image.astype(np.float16),
+        "head_rotation_6d": head_rotation_6d,
+        "head_rotation_mask": head_rotation_mask,
         "joint_xy": joint_xy,
         "joint_depth": joint_depth,
         "coord_mask": coord_mask,
@@ -438,6 +513,7 @@ def main() -> int:
             raise SystemExit(f"missing camera_intrinsics.txt in {recording_dir}")
         _intrinsics = load_intrinsics(intrinsics_path)
         annotations_by_file = load_annotations(recording_dir / "landmarks.csv")
+        head_poses = load_head_pose_annotations(recording_dir / "head_pose.csv")
         for filename, labels in sorted(annotations_by_file.items()):
             frame_path = recording_dir / filename
             if not frame_path.is_file():
@@ -454,8 +530,9 @@ def main() -> int:
             for _ in range(args.roi_variants):
                 for task in (0, 1, 2):
                     sample = make_sample(
-                        frame, labels, task, session_id, frame_number, rng,
-                        args.min_mm, args.max_mm, args.min_visible_hand_points,
+                        frame, labels, task, session_id, frame_number, filename,
+                        head_poses, rng, args.min_mm, args.max_mm,
+                        args.min_visible_hand_points,
                     )
                     if sample is not None:
                         samples.append(sample)
@@ -483,6 +560,12 @@ def main() -> int:
     np.savez_compressed(
         args.output,
         images=np.stack([sample["image"] for sample in samples]).astype(np.float16),
+        head_rotation_6d=np.stack([
+            sample["head_rotation_6d"] for sample in samples
+        ]).astype(np.float32),
+        head_rotation_mask=np.asarray([
+            sample["head_rotation_mask"] for sample in samples
+        ], dtype=np.bool_),
         joint_xy=np.stack([sample["joint_xy"] for sample in samples]).astype(np.float32),
         joint_depth=np.stack([sample["joint_depth"] for sample in samples]).astype(np.float32),
         coord_mask=np.stack([sample["coord_mask"] for sample in samples]).astype(np.bool_),
@@ -495,7 +578,7 @@ def main() -> int:
         frame_number=np.asarray([sample["frame_number"] for sample in samples], dtype=np.int32),
         roi_span_px=np.asarray([sample["roi_span_px"] for sample in samples], dtype=np.float32),
         proposal_depth_mm=np.asarray([sample["proposal_depth_mm"] for sample in samples], dtype=np.float32),
-        format_version=np.asarray([2], dtype=np.int32),
+        format_version=np.asarray([3], dtype=np.int32),
     )
     counts = {
         "total": len(samples),
@@ -507,6 +590,9 @@ def main() -> int:
         "annotated_frames": len({
             (sample["session_id"], sample["frame_number"]) for sample in samples
         }),
+        "head_pose_labels": sum(
+            bool(sample["head_rotation_mask"]) for sample in samples
+        ),
     }
     metadata_path = args.output.with_suffix(".json")
     metadata_path.write_text(
@@ -518,6 +604,8 @@ def main() -> int:
                 "heatmap_size": 32,
                 "depth_scale_mm": DEPTH_SCALE_MM,
                 "task_ids": {"head": 0, "left_hand": 1, "right_hand": 2},
+                "head_pose_file": "optional head_pose.csv",
+                "head_pose_convention": "Rz(roll) @ Ry(yaw) @ Rx(pitch), +X right, +Y down, +Z forward",
                 "split_ids": {"train": 0, "validation": 1, "test": 2},
                 "counts": counts,
                 "output": str(args.output),
@@ -529,8 +617,8 @@ def main() -> int:
     print(f"Dataset: {args.output}")
     print(json.dumps(counts, indent=2))
     print(
-        "Head orientation is not trained: landmarks.csv stores a head center, "
-        "not a 3D head rotation."
+        "Head pose labels included: "
+        f"{counts['head_pose_labels']} head ROI samples."
     )
     return 0
 
