@@ -20,14 +20,15 @@ The old `.pt`, `.npz`, preprocessing and decoder must not become the new runtime
 
 ## Runtime architecture
 
-The mandatory C++ geometry pipeline remains responsible for full-frame discovery:
+The mandatory C++ geometry pipeline remains responsible for full-frame discovery, while the vendored CPU-only OnlyKinect estimator supplies depth-supported upper-body joints:
 
 1. Find the person component and estimate its bounds.
 2. Propose a head ROI and up to two unordered hand ROIs.
-3. Reject invalid depth and impossible 3D geometry.
-4. Send only valid candidate crops to the neural refiner.
-5. Fuse the refined observations with geometric confidence and temporal history.
-6. Feed the fused observations into the existing C++ temporal trackers and explicit hand identity association.
+3. Run OnlyKinect body segmentation and its 3D torso/limb fitting to estimate spine, neck, shoulders, elbows, wrists and palms.
+4. Reject invalid depth and impossible 3D geometry.
+5. Send only valid head and hand crops to the optional neural refiner.
+6. Fuse neural corrections only when their per-task and per-joint confidence is high enough; otherwise preserve geometry/OnlyKinect output.
+7. Keep source and state (observed, inferred, predicted, lost) distinct in the public tracking data and reports.
 
 The network must not replace full-frame geometry, invent a person when no person candidate exists, or assign anatomical LEFT/RIGHT per frame.
 
@@ -88,6 +89,10 @@ On held-out real Kinect-labelled frames, compare geometry-only and geometry-plus
 - inference latency p50/p95 and memory use.
 
 The neural path is enabled by default only after it improves real-data localization over the geometric baseline without unacceptable false positives or latency. Until then, it remains opt-in and geometry stays authoritative.
+
+## Current baseline: OnlyKinect
+
+The current native baseline vendors the MIT-licensed depth-only `HumanoidDetector` and `SkeletonEstimator` from OnlyKinect commit `e93796bc266ad668b907632aa0740106f5613ed2`. It is built CPU-only and receives Driver4VR's existing PGM/live Kinect v1 depth frames and intrinsics. No ONNX model is included yet. Its joint outputs are the non-neural baseline against which the compact refiner must be measured.
 
 ## References
 
