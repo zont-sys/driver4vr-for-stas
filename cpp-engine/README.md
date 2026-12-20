@@ -18,6 +18,8 @@ The native runtime is written in C++20. The existing Python application remains 
 - Offline sequence inspector that runs the current depth-component extractor on every recorded frame and loads per-recording Kinect intrinsics.
 - Common tracked-point/head output records with semantic IDs, confidence, monotonic timestamps, and observed/predicted/lost states.
 - Timestamp-aware One Euro position filtering, confidence-decayed short-term prediction, expiry, and gross-outlier rejection.
+- Body-relative geometric head proposal, full-height unordered hand candidates, calibrated 3D coordinates, and a calibrated left/right hand association stage.
+- A single `DepthTrackingPipeline` combining detection, head filtering, hand identity tracking, and observed/predicted/lost state output.
 
 The viewer is a capture/debugging tool, not a head/hand tracker. It does not infer anatomical left/right, head orientation, gestures, or body pose. Those stages will be implemented and validated separately against real Kinect recordings.
 
@@ -80,6 +82,16 @@ On platforms without the live Linux viewer dependencies, the dependency-free cor
     cmake -S cpp-engine -B build/cpp-engine-core -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF -DCMAKE_BUILD_TYPE=Release
     cmake --build build/cpp-engine-core -j
     ctest --test-dir build/cpp-engine-core --output-on-failure
+
+## Head and hand tracking pipeline (geometry baseline)
+
+\`DepthAnchorDetector\` builds a mask from the largest valid connected depth component. The head proposal is estimated from the upper central cap relative to that person's silhouette. Hand proposals are drawn from separated silhouette-boundary extremities across the full usable height, including the area above the head. The hand candidates are intentionally **unordered**; no left/right label is assigned from screen halves.
+
+Each candidate uses the median depth of its local support pixels and the calibration intrinsics to calculate camera-space XYZ in metres (+X right, +Y down, +Z forward). The live viewer saves factory intrinsics from libfreenect into every recording folder.
+
+\`HandIdentityTracker\` requires an explicit calibration call with known anatomical left and right hand positions. It associates unordered candidates with 3D constant-velocity predictions. If the assignment is ambiguous, it reports that state and withholds a speculative swap. After both tracks expire, explicit recalibration is required before identities are trusted again.
+
+\`DepthTrackingPipeline\` combines these pieces and returns one head point plus left/right hand points with confidence and \`observed\` / \`predicted\` / \`lost\` states. Head orientation is intentionally absent. This is a geometric baseline and still requires evaluation on the user's actual Kinect recordings; synthetic tests do not establish real-world detection quality.
 
 ## Tracking result contract and temporal filter
 
