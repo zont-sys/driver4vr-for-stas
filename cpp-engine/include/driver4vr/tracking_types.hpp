@@ -12,7 +12,12 @@ using TimestampNs = std::uint64_t;
 enum class TrackId : std::uint8_t {
     Head,
     LeftHand,
-    RightHand
+    RightHand,
+    Neck,
+    LeftShoulder,
+    RightShoulder,
+    LeftElbow,
+    RightElbow
 };
 
 enum class TrackingState : std::uint8_t {
@@ -43,6 +48,28 @@ struct TrackedHead {
     TrackedPoint position{TrackId::Head};
     std::optional<Quaternionf> orientation{};
     float orientation_confidence{};
+};
+
+enum class JointSource : std::uint8_t {
+    DepthGeometry,
+    HandProposal,
+    KinematicEstimate
+};
+
+struct TrackedJoint {
+    TrackedPoint point{};
+    JointSource source{JointSource::KinematicEstimate};
+};
+
+struct UpperBodySkeleton {
+    TrackedJoint neck{TrackedPoint{TrackId::Neck}};
+    TrackedJoint left_shoulder{TrackedPoint{TrackId::LeftShoulder}, JointSource::DepthGeometry};
+    TrackedJoint right_shoulder{TrackedPoint{TrackId::RightShoulder}, JointSource::DepthGeometry};
+    TrackedJoint left_elbow{TrackedPoint{TrackId::LeftElbow}};
+    TrackedJoint right_elbow{TrackedPoint{TrackId::RightElbow}};
+    TrackedJoint left_hand{TrackedPoint{TrackId::LeftHand}, JointSource::HandProposal};
+    TrackedJoint right_hand{TrackedPoint{TrackId::RightHand}, JointSource::HandProposal};
+    bool anatomical_sides_calibrated{false};
 };
 
 [[nodiscard]] bool valid_tracked_point(const TrackedPoint& point) noexcept;
