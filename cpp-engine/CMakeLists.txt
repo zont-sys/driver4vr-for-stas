@@ -7,6 +7,7 @@ option(DRIVER4VR_BUILD_KINECT_VIEWER "Build the live Kinect v1 depth viewer" ON)
 add_library(driver4vr_core
     src/depth_frame.cpp
     src/depth_processing.cpp
+    src/pgm_sequence.cpp
 )
 target_include_directories(driver4vr_core PUBLIC include)
 target_compile_features(driver4vr_core PUBLIC cxx_std_20)
@@ -79,4 +80,7 @@ if(DRIVER4VR_BUILD_TESTS)
     add_executable(driver4vr_core_tests tests/core_tests.cpp)
     target_link_libraries(driver4vr_core_tests PRIVATE driver4vr_core)
     add_test(NAME driver4vr_core_tests COMMAND driver4vr_core_tests)
+
+    add_executable(driver4vr_depth_sequence_inspect src/sequence_inspect.cpp)
+    target_link_libraries(driver4vr_depth_sequence_inspect PRIVATE driver4vr_core)
 endif()
