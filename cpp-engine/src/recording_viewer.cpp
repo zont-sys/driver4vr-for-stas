@@ -85,6 +85,12 @@ struct ReportStats {
     std::size_t total_tracked_joints{};
     std::size_t total_inferred_joints{};
     double onlykinect_ms_total{};
+    double anchor_detector_ms_total{};
+    double onlykinect_conversion_ms_total{};
+    double onlykinect_detector_ms_total{};
+    double onlykinect_estimator_ms_total{};
+    double onlykinect_total_ms_total{};
+    double pipeline_total_ms_total{};
     std::vector<std::string> person_lost_frames;
 };
 
@@ -138,6 +144,8 @@ ReportStats export_full_report(
            "hand0_confidence,hand1_x_px,hand1_y_px,hand1_x_m,hand1_y_m,hand1_z_m,"
            "hand1_confidence,upper_skeleton_valid,upstream_person_id,tracked_joints,"
            "inferred_joints,mean_joint_confidence,onlykinect_quality,onlykinect_ms,"
+           "depth_anchor_detector_ms,onlykinect_input_conversion_ms,onlykinect_detector_ms,"
+           "onlykinect_estimator_ms,onlykinect_total_ms,pipeline_total_ms,"
            "upstream_detected_people,upstream_segmented_people,upstream_skeleton_count,selected_person_iou,"
            "spine_base_state,spine_base_x,spine_base_y,spine_base_z,spine_base_confidence,"
            "spine_mid_state,spine_mid_x,spine_mid_y,spine_mid_z,spine_mid_confidence,"
@@ -204,6 +212,12 @@ ReportStats export_full_report(
             ++stats.anatomical_side_frames;
         }
         stats.onlykinect_ms_total += result.onlykinect_average_frame_ms;
+        stats.anchor_detector_ms_total += result.depth_anchor_detector_ms;
+        stats.onlykinect_conversion_ms_total += result.onlykinect_input_conversion_ms;
+        stats.onlykinect_detector_ms_total += result.onlykinect_detector_ms;
+        stats.onlykinect_estimator_ms_total += result.onlykinect_estimator_ms;
+        stats.onlykinect_total_ms_total += result.onlykinect_total_ms;
+        stats.pipeline_total_ms_total += result.pipeline_total_ms;
 
         csv << stats.frames << ',' << filename << ',';
         if (metadata) {
@@ -247,6 +261,12 @@ ReportStats export_full_report(
             << ',' << result.upper_body.mean_confidence
             << ',' << result.onlykinect_quality_level
             << ',' << result.onlykinect_average_frame_ms
+            << ',' << result.depth_anchor_detector_ms
+            << ',' << result.onlykinect_input_conversion_ms
+            << ',' << result.onlykinect_detector_ms
+            << ',' << result.onlykinect_estimator_ms
+            << ',' << result.onlykinect_total_ms
+            << ',' << result.pipeline_total_ms
             << ',' << result.upper_body.upstream_detected_people
             << ',' << result.upper_body.upstream_segmented_people
             << ',' << result.upper_body.upstream_skeleton_count
@@ -294,6 +314,18 @@ ReportStats export_full_report(
         100.0 * static_cast<double>(stats.anatomical_side_frames) / static_cast<double>(stats.frames);
     const double mean_onlykinect_ms = stats.frames == 0 ? 0.0 :
         stats.onlykinect_ms_total / static_cast<double>(stats.frames);
+    const double mean_anchor_detector_ms = stats.frames == 0 ? 0.0 :
+        stats.anchor_detector_ms_total / static_cast<double>(stats.frames);
+    const double mean_onlykinect_conversion_ms = stats.frames == 0 ? 0.0 :
+        stats.onlykinect_conversion_ms_total / static_cast<double>(stats.frames);
+    const double mean_onlykinect_detector_ms = stats.frames == 0 ? 0.0 :
+        stats.onlykinect_detector_ms_total / static_cast<double>(stats.frames);
+    const double mean_onlykinect_estimator_ms = stats.frames == 0 ? 0.0 :
+        stats.onlykinect_estimator_ms_total / static_cast<double>(stats.frames);
+    const double mean_onlykinect_total_ms = stats.frames == 0 ? 0.0 :
+        stats.onlykinect_total_ms_total / static_cast<double>(stats.frames);
+    const double mean_pipeline_total_ms = stats.frames == 0 ? 0.0 :
+        stats.pipeline_total_ms_total / static_cast<double>(stats.frames);
     const double upstream_detected_rate = stats.frames == 0 ? 0.0 :
         100.0 * static_cast<double>(stats.upstream_detected_frames) / static_cast<double>(stats.frames);
     const double upstream_segmented_rate = stats.frames == 0 ? 0.0 :
@@ -334,7 +366,13 @@ ReportStats export_full_report(
             << '/' << stats.frames << " (" << skeleton_rate << "%)\n"
             << "- Frames with stable anatomical arm chains: " << stats.anatomical_side_frames
             << '/' << stats.frames << " (" << anatomical_rate << "%)\n"
-            << "- Mean OnlyKinect estimator time: " << mean_onlykinect_ms << " ms/frame\n"
+            << "- Mean OnlyKinect estimator rolling average (legacy diagnostic): " << mean_onlykinect_ms << " ms/frame\n"
+            << "- Mean Driver4VR depth-anchor detector time: " << mean_anchor_detector_ms << " ms/frame\n"
+            << "- Mean OnlyKinect input conversion time: " << mean_onlykinect_conversion_ms << " ms/frame\n"
+            << "- Mean OnlyKinect full-frame detector time: " << mean_onlykinect_detector_ms << " ms/frame\n"
+            << "- Mean OnlyKinect estimator time (measured per frame): " << mean_onlykinect_estimator_ms << " ms/frame\n"
+            << "- Mean complete OnlyKinect adapter time: " << mean_onlykinect_total_ms << " ms/frame\n"
+            << "- Mean complete tracking pipeline time: " << mean_pipeline_total_ms << " ms/frame\n"
             << "- Mean tracked / inferred joints when skeleton is valid: "
             << mean_tracked_joints << " / " << mean_inferred_joints << "\n\n"
             << "## Frames where a person was not selected\n\n";
