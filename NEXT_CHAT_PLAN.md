@@ -1,0 +1,204 @@
+# Driver4VR — план продолжения работы (handoff для нового чата)
+
+Дата: 2026-12-21  
+Репозиторий: https://github.com/zont-sys/driver4vr-for-stas  
+Ветка: `main`  
+Зафиксированное состояние дерева при подготовке этого плана: `4da4999a5c8bd6ec09bd92d19b405304daf6301006446d8dea884cfeb2f65211`
+
+Этот файл предназначен для передачи контекста в новый чат. Сначала прочитать его и актуальные файлы репозитория, затем продолжать работу без повторного сбора уже известных требований.
+
+## 1. Цель проекта и неизменяемые требования
+
+Создать надёжный Driver4VR на базе Kinect v1 (Xbox 360), который отслеживает:
+- голову, включая её положение и yaw/pitch/roll;
+- левую и правую кисти;
+- кости верхней части тела: шею, позвоночник, плечи, локти, запястья и кисти.
+
+Остальную часть тела в дальнейшем можно восстанавливать математикой/IK. Приоритет сейчас — качественный трекинг головы и обеих рук, а не полная реконструкция тела.
+
+Архитектурные ограничения:
+- основной поддерживаемый runtime — **C++20**;
+- Python оставить для подготовки датасетов, экспериментов, обучения и экспорта ONNX;
+- сначала геометрия глубины и временное сопровождение, нейросеть — компактный дополнительный refiner, а не замена детектора;
+- CPU-first. Не занимать VRAM в простое; GPU использовать только по необходимости для обучения/инференса;
+- целевая видеокарта пользователя — NVIDIA GTX 1650 Mobile, около 4 ГБ VRAM. Для обучения начинать с batch size 2;
+- пользователь предпочитает изменения непосредственно в `main`, без отдельной ветки и PR;
+- не создавать фиктивные метки, не обучать модель на псевдоразметке и не добавлять случайные/необученные веса как готовую модель;
+- не заявлять, что обучение, CI или визуальная проверка выполнены, пока это не подтверждено результатом.
+
+## 2. Текущая структура репозитория
+
+Основные каталоги:
+- `cpp-engine/` — поддерживаемый C++20 runtime, обработка глубины, трекинг, просмотрщик записей и C++ тесты.
+- `training/compact_refiner/` — компактная нейросеть и Python pipeline обучения.
+- `recordings/` — тестовые Kinect-записи и разметка; текущая запись: `kinect-1797746161537`.
+- `third_party/onlykinect/` — CPU-часть OnlyKinect, адаптер в C++.
+- `third_party/libfreenect/` — Kinect backend.
+- `tools/` — проверка разметки и диагностические инструменты.
+- `legacy/` — старое Python-приложение, модели и тесты; архив, не основной runtime.
+- `.github/workflows/cpp-engine.yml` — CI сборки C++ и проверок.
+
+Ключевые C++ файлы:
+- `cpp-engine/src/depth_frame.cpp` — представление depth frame.
+- `cpp-engine/src/camera_calibration.cpp` — параметры камеры.
+- `cpp-engine/src/depth_processing.cpp` — обработка глубины и геометрия.
+- `cpp-engine/src/depth_anchor_detector.cpp` — обнаружение кандидатов.
+- `cpp-engine/src/hand_identity_tracker.cpp` — идентификация левой/правой руки.
+- `cpp-engine/src/temporal_filter.cpp` — временная фильтрация и прогноз.
+- `cpp-engine/src/depth_tracking_pipeline.cpp` — связка pipeline.
+- `cpp-engine/src/onlykinect_skeleton_adapter.cpp` — адаптация верхнего скелета.
+- `cpp-engine/src/recording_viewer.cpp` — просмотрщик, аннотация и отчёты.
+- `cpp-engine/tests/core_tests.cpp` — основные C++ тесты.
+
+Текущая архитектура в общих чертах:
+Kinect/libfreenect → DepthFrame → калибровка и 3D back-projection → геометрическая фильтрация/кластеризация → кандидаты головы и рук → temporal tracking → идентификация LEFT/RIGHT → OnlyKinect skeleton adapter.
+Не считать SteamVR runtime/output полностью завершённым: сначала довести качество трекинга и интерфейсы данных.
+
+## 3. Нейросеть и существующий pipeline
+
+Файлы:
+- `training/compact_refiner/model.py`
+- `training/compact_refiner/build_dataset.py`
+- `training/compact_refiner/train.py`
+- `training/compact_refiner/export_onnx.py`
+- `training/compact_refiner/run_training.py`
+- `training/compact_refiner/README.md`
+- `training/compact_refiner/PUBLIC_DATASETS.md`
+- `cpp-engine/NEURAL_MODEL.md`
+
+Модель принимает ROI 128×128 с 4 каналами и выдаёт 21 heatmap, 21 depth offset, 21 visibility logit и 6D rotation для головы. Она должна уточнять геометрические предложения трекера, а не искать руки по всему кадру.
+
+Текущий pipeline `run_training.py` строит датасет из собственных Kinect recordings, запускает обучение и опционально экспортирует ONNX. Он **не скачивает NYU/BIWI**. Полноценная интеграция ONNX-инференса в C++ runtime ещё не завершена. Не утверждать, что модель уже обучена: обученного актуального checkpoint для этого pipeline пока нет.
+
+Для собственных записей ожидаются:
+- 16-bit PGM depth в миллиметрах;
+- `camera_intrinsics.txt`;
+- `landmarks.csv` с `head_center` и точками кистей;
+- необязательный `head_pose.csv` с yaw/pitch/roll.
+
+## 4. Самая срочная задача: разобраться с разметкой
+
+Ранее запускали:
+```bash
+python3 tools/validate_landmark_annotations.py recordings/kinect-1797746161537
+```
+
+Вывод валидатора:
+- Rows: 1
+- Frames with at least one label: 1
+- Frames with head_center: 0
+- Frames with all 21 left-hand points: 0
+- Frames with all 21 right-hand points: 0
+- Visible labels: 1
+- Occluded labels: 0
+
+После этого `build_dataset.py` сообщал, что нет пригодных samples и нужны видимые `head_center` и достаточное число видимых точек кистей.
+
+**Пользователь утверждал, что разметка сделана правильно. Не обвинять пользователя и не просить механически повторить разметку. Сначала проверить код и реальные файлы.**
+
+Порядок расследования:
+1. Получить актуальное содержимое `recordings/kinect-1797746161537/landmarks.csv`, `recording.csv` и соответствующих частей `recording_viewer.cpp`.
+2. Проследить полный путь: выбор активного landmark → обработка клика → сохранение CSV → загрузка CSV → валидация → чтение в `build_dataset.py`.
+3. Сверить заголовок и формат CSV, кодировку/разделитель, frame_number/filename, visibility, названия landmark, координаты и поведение append/overwrite.
+4. Проверить, не теряет ли viewer разметку при переключении кадров/режимов и не сохраняет ли только одну строку.
+5. Проверить, корректно ли validator и builder интерпретируют существующий формат. Исправить найденную ошибку в коде, добавить регрессионный тест.
+6. Повторно запустить валидатор и builder на имеющихся данных. Честно сообщить фактическое число меток и ROI.
+
+В viewer функция `active_landmark_name()` ранее выглядела так: голова → `head_center`; кисть → `<side>_<joint>`. Но проверить актуальный код на текущем HEAD, не полагаться только на это описание.
+
+## 5. NYU Hand Pose v2 — следующий большой этап
+
+Документация уже есть: `training/compact_refiner/PUBLIC_DATASETS.md`.
+NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 252 test RGB-D кадра, 36 hand landmarks. В архиве три Kinect-вида. Для первого этапа брать только frontal camera 1 и реальные depth frames `depth_1_*.png`. Глубина упакована в G/B каналы:
+`depth_mm = (G << 8) | B`.
+Не декодировать как обычный grayscale.
+
+**Конвертера NYU пока нет.** Не пытаться запускать существующий `run_training.py` напрямую на NYU.
+
+План реализации:
+1. Изучить реальную структуру архива, `joint_names`, форматы annotation и официальные условия использования.
+2. Создать `training/compact_refiner/nyu_to_driver4vr.py`.
+3. Поддержать выборочную загрузку/обработку только camera 1 и depth; не скачивать ненужные RGB/прочие камеры, если источник позволяет получить нужные файлы отдельно.
+4. Декодировать packed depth PNG по G/B точно, добавить тесты на известные значения.
+5. Сопоставить 36 суставов NYU с нашим wrist + 4×5 finger layout (21 точка) только по фактическому `joint_names`; не угадывать индексы. Зафиксировать и протестировать mapping.
+6. Преобразовать UVD/XYZ, глубину и camera intrinsics в единый формат проекта. Проверить координатные оси и единицы.
+7. Сохранить оригинальное разделение train/test, не допускать утечки между кадрами/субъектами и ROI-аугментациями.
+8. Добавить проверки качества и отчёт: число исходных кадров, пропуски, диапазоны depth, валидные joints, распределение split.
+9. Сохранять производный набор как компактный архив/NPZ artifact, не коммитить исходные данные или большой dataset в Git.
+
+Ориентир для первого поднабора — 5 000 кадров для smoke test, затем 15–20 тысяч, при необходимости 30–40 тысяч. Это целевые объёмы, не подтверждённые размеры архива. Сначала измерить фактический объём выбранных depth frames и производного набора.
+
+## 6. BIWI Kinect Head Pose
+
+Документация также есть в `PUBLIC_DATASETS.md`; около 15 тысяч depth frames, 20 субъектов, 3D head position и rotation. Условия использования ограничивают коммерческое использование — перепроверить актуальную лицензию до загрузки/производных публикаций.
+
+Конвертер пока отсутствует. План:
+- загрузить только необходимые depth frames и аннотации;
+- проектировать 3D head center в пиксели с правильными intrinsics;
+- преобразовать rotation matrix в соглашение проекта `R = Rz(roll) @ Ry(yaw) @ Rx(pitch)`, camera +X right, +Y down, +Z forward;
+- проверить фронтальные и повёрнутые примеры;
+- разделять train/validation/test по субъектам, исключить утечку.
+
+## 7. GitHub Actions
+
+Существующий workflow: `.github/workflows/cpp-engine.yml`.
+Он имеет `workflow_dispatch` и выполняет GCC/Clang C++ builds, CTest, Python syntax check, отчёт по Kinect recordings и проверку аннотаций. Это не workflow загрузки/подготовки NYU.
+
+Предыдущий ответ ошибочно говорил, что ручного запуска нет. Исправление: `workflow_dispatch` уже объявлен в YAML, значит запуск поддержан GitHub Actions UI. Не путать наличие dispatch в YAML с фактом уже выполненного запуска.
+
+Нужно добавить отдельный workflow, например `.github/workflows/nyu-dataset.yml`, после появления рабочего конвертера:
+- ручной `workflow_dispatch` с параметрами subset size, camera=1, output format;
+- проверить доступность исходного хранилища и условия лицензии;
+- не скачивать весь 92 GB архив без необходимости;
+- сначала вычислить/скачать только необходимые файлы;
+- использовать runner с достаточным свободным диском; стандартный runner может оказаться недостаточным для полного архива;
+- запускать конвертер и его тесты;
+- публиковать компактный результат и отчёт как GitHub Actions Artifact;
+- не коммитить dataset в репозиторий.
+Не заявлять, что workflow уже существует или запускался, пока это не сделано и не подтверждено.
+
+## 8. Рекомендуемая очередность задач
+
+**Этап A — исправность данных**
+1. Проверить CSV и viewer save/load.
+2. Исправить баги и добавить тесты.
+3. Проверить builder на реальной записи и получить честную статистику samples/splits.
+
+**Этап B — NYU**
+4. Исследовать архив и mapping суставов.
+5. Реализовать NYU converter + тесты.
+6. Проверить на маленькой выборке.
+7. Добавить NYU GitHub Actions workflow и получить Artifact.
+
+**Этап C — BIWI**
+8. Реализовать head-pose converter и проверки осей/rotation.
+9. Сохранить subject-wise splits.
+
+**Этап D — обучение и runtime**
+10. Объединить датасеты без утечки и с source-specific evaluation.
+11. Запустить обучение; batch size 2 для GTX 1650 Mobile 4 GB как старт.
+12. Проверить метрики на held-out собственных Kinect v1 записях.
+13. Только после успешной проверки интегрировать ONNX Runtime в C++ как опциональный refiner.
+14. Замерить latency/CPU/RAM/VRAM и убедиться, что idle VRAM не занята.
+
+## 9. Рабочие правила для нового чата
+
+- Перед изменениями получить актуальный HEAD и прочитать относящиеся к задаче исходники.
+- Работать прямо в `main`, если GitHub-инструменты позволяют.
+- Не делать крупную реализацию вслепую: сначала трассировка данных и тестируемый минимальный шаг.
+- Не переписывать C++ runtime на Python. C++20 остаётся основным runtime.
+- Не переносить содержимое `legacy/` обратно в основной runtime без отдельного обоснования.
+- Не менять формат данных без миграции/обратной совместимости и тестов.
+- Не путать геометрические оценки OnlyKinect с ground truth.
+- После каждого этапа: тесты, commit SHA, ссылки на изменённые файлы и фактический статус CI.
+- Если инструмент не может выполнить операцию, прямо сказать об этом; не изображать выполненную работу.
+
+## 10. Ссылки
+
+- Репозиторий: https://github.com/zont-sys/driver4vr-for-stas
+- C++ engine: https://github.com/zont-sys/driver4vr-for-stas/tree/main/cpp-engine
+- Compact refiner: https://github.com/zont-sys/driver4vr-for-stas/tree/main/training/compact_refiner
+- Public datasets notes: https://github.com/zont-sys/driver4vr-for-stas/blob/main/training/compact_refiner/PUBLIC_DATASETS.md
+- CI workflow: https://github.com/zont-sys/driver4vr-for-stas/blob/main/.github/workflows/cpp-engine.yml
+- NYU official page: https://jonathantompson.github.io/NYU_Hand_Pose_Dataset.htm
+- BIWI dataset card: https://huggingface.co/datasets/ETHZurich/biwi_kinect_head_pose
