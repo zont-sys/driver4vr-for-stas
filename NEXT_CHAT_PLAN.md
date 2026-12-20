@@ -296,3 +296,10 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - Не заявлять cross-subject generalization по общей метрике NYU test. Не пытаться угадать принадлежность test frames к субъектам по порядку файлов: сначала найти надёжные метаданные/последовательности; иначе использовать отдельную запись другого человека для независимой проверки.
 - Лицензия на официальной странице — CC BY 4.0; сохранять attribution и citation. Packed depth: верхние 8 бит в G, нижние 8 бит в B.
 - Источник: https://jonathantompson.github.io/NYU_Hand_Pose_Dataset.htm . Подробная оговорка добавлена в training/compact_refiner/PUBLIC_DATASETS.md.
+
+
+### Проверка исправления sidecar audit (2026-12-21)
+- C++ engine workflow для commit 29636cf854e2918086acb21f77780a10a77275a08bb40e52902a5db82a19d41d завершился успешно: GCC и Clang configure/build/CTest прошли; Clang также выполнил Python syntax check, recording export и person-presence verification.
+- В шаге Python unit tests выполнено 7 тестов, результат OK; это включает 3 новых теста archive audit.
+- Archive audit для commit 6931f29e и последующих коммитов падает не из-за checkout или кода: лог показывает, что sidecar и ZIP действительно не содержат landmarks.csv; exit code 2 — ожидаемое состояние до публикации реальной разметки.
+- Следующий C++ workflow на commit c2962da0 ещё выполнялся на момент записи; исходный код после успешно проверенного 29636cf8 не менялся, последующие изменения — документация.
