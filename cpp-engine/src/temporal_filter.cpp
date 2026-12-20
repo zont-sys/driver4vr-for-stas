@@ -67,7 +67,10 @@ bool valid_config(const TemporalFilterConfig& config) noexcept {
 
 TemporalPointTracker::TemporalPointTracker(TrackId id, TemporalFilterConfig config)
     : id_(id), config_(config) {
-    if (id_ != TrackId::Head && id_ != TrackId::LeftHand && id_ != TrackId::RightHand) {
+    if (id_ != TrackId::Head && id_ != TrackId::LeftHand &&
+        id_ != TrackId::RightHand && id_ != TrackId::Neck &&
+        id_ != TrackId::LeftShoulder && id_ != TrackId::RightShoulder &&
+        id_ != TrackId::LeftElbow && id_ != TrackId::RightElbow) {
         throw std::invalid_argument("Invalid semantic track ID");
     }
     if (!valid_config(config_)) {
