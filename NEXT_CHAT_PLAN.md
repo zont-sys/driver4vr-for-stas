@@ -202,3 +202,26 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - CI workflow: https://github.com/zont-sys/driver4vr-for-stas/blob/main/.github/workflows/cpp-engine.yml
 - NYU official page: https://jonathantompson.github.io/NYU_Hand_Pose_Dataset.htm
 - BIWI dataset card: https://huggingface.co/datasets/ETHZurich/biwi_kinect_head_pose
+
+## 8. Новые результаты проверки (2026-12-21)
+
+### Архив и разметка
+- В GitHub действительно существует `recordings/kinect-1797746161537.zip` (40,285,334 bytes), помимо распакованной папки записи. Это подтверждено GitHub Contents API.
+- Добавлен диагностический скрипт `tools/inspect_kinect_archive.py`: ищет единственный `landmarks.csv` в архиве, считает строки/кадры/типы меток, извлекает CSV и соседние PGM во временный каталог и запускает существующий валидатор. Он не меняет исходный архив.
+- Добавлен workflow `.github/workflows/kinect-archive-audit.yml`. Первый запуск завершился ошибкой на checkout: runner не смог получить SHA, созданный GitHub connector (`fatal: couldn't find remote ref <sha>`). Это инфраструктурная ошибка checkout, а не результат проверки разметки. Не считать аудит выполненным. Workflow обновлён с явным `ref: main`; проверить следующий запуск после синхронизации ветки.
+- Сам скрипт пока не дал фактического числа меток, потому что шаг checkout не выполнился. Не делать вывод, что CSV отсутствует или неверен.
+
+### Найденная архитектурная стоимость
+- `DepthTrackingPipeline::process()` запускает собственный `DepthAnchorDetector::detect()`, затем `OnlyKinectSkeletonAdapter::update()`.
+- Внутри адаптера каждый кадр дополнительно конвертируется из `uint16_t` в float и проходит через отдельный `HumanoidDetector::Update()`, который снова обрабатывает весь depth frame, после чего запускается `SkeletonEstimator::Update()`.
+- Таким образом, в текущем кадре работают два независимых full-frame detector/segmentation пути. Это вероятная значимая стоимость CPU и памяти, но пока не измеренная на целевом устройстве.
+- `OnlyKinectSkeletonAdapter::average_ms` получает значение из `SkeletonEstimator::GetAverageFrameMs()`; это не end-to-end время адаптера, поскольку конвертация кадра и `HumanoidDetector::Update()` выполняются до вызова estimator. Поэтому этот показатель нельзя считать полной задержкой скелетного пути.
+- Следующий инженерный шаг: добавить раздельные таймеры для geometry detector, float conversion, upstream HumanoidDetector, SkeletonEstimator и полного pipeline; измерить на записи; только затем решать, какой из двух detector-путей объединять/оптимизировать. Не удалять один detector без теста качества head/hand/body на записях.
+
+### Интернет-исследование
+- OnlyKinect уже vendored и лицензирован MIT; его скелетный estimator использует 3D геометрию, temporal joint state, confidence, bone constraints и адаптивный quality budget.
+- LightBuzz Kinect Finger Tracking (Apache-2.0, C# / Kinect v2) — полезный reference для ROI от известного hand/body anchor, контуров и fingertip geometry; не переносить напрямую в C++ runtime.
+- xqs Kinect self-occlusion extraction предлагает arm segmentation по разнице глубины + Guo-Hall thinning + elbow anchor. Root tree не содержит LICENSE; не копировать код до прояснения лицензии. Проверять идею на наших данных, не переносить опубликованные метрики.
+- Kinect2StreamsRecorder показывает полезную схему синхронизации depth/body/joint streams и timestamped recordings; это reference для офлайн-формата, но он ориентирован на Kinect v2/Windows.
+- CUDA Execution Provider docs предупреждают, что `cuda_mem_limit` ограничивает только arena, а общий GPU memory usage может быть выше. Для GTX 1650 4 GB нужен реальный memory profiling.
+
