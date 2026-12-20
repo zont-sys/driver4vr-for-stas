@@ -21,7 +21,7 @@ DepthFrame (uint16, миллиметры) + factory intrinsics + timestamps
 depth-adaptive 3D clustering
         |
         v
-person component selection by physical geometry
+person component selection by physical geometry + temporal bbox continuity
         |-- head profile: cap -> neck -> shoulders
         |-- safe 2D head fallback
         |-- up to two unordered hand proposals
@@ -42,7 +42,7 @@ observed / predicted / lost + confidence
 - **Анатомические стороны:** LEFT/RIGHT назначаются отдельным этапом явной калибровки и 3D-временной ассоциации. Порядок кандидатов и половина изображения не используются как идентификатор.
 - **Временная устойчивость:** One Euro сглаживает координаты; краткое предсказание ограничено по времени, confidence уменьшается, выбросы отбрасываются, состояние переходит между observed / predicted / lost.
 - **Верхний скелет:** CPU-only `HumanoidDetector` и `SkeletonEstimator` из [OnlyKinect](https://github.com/Adixqa/OnlyKinect) выполняют body segmentation, fitting 3D torso/limbs и bone-length projection. В Viewer выводятся позвоночник/шея, плечи, локти, запястья и ладони. Суставы `observed` и `inferred` отображаются разными маркерами; оценённые точки не считаются измеренной ground truth.
-- **OnlyKinect license:** vendored subset закреплён за upstream commit `e93796bc266ad668b907632aa0740106f5613ed2`; исходная MIT-лицензия сохранена в `third_party/onlykinect/LICENSE`. USB backend, GUI и CUDA OnlyKinect не собираются — используются наши существующие Kinect frames.
+- **OnlyKinect license:** vendored subset закреплён за upstream commit `e93796bc266ad668b907632aa0740106f5613ed2`; исходная MIT-лицензия сохранена в `third_party/onlykinect/LICENSE`. USB backend, GUI и CUDA OnlyKinect не собираются — используются наши существующие Kinect frames. Происхождение и проверка файлов, включая libfreenect, описаны в [CODE_PROVENANCE.md](CODE_PROVENANCE.md).
 - **Мини-нейросеть:** в `training/compact_refiner/` реализованы компактная spatial CNN, сборка датасета из ручного `landmarks.csv`, обучение с validation/test и экспорт ONNX. Она уточняет уже найденные геометрией ROI головы/кистей и пока не подключена к C++ runtime. Центр головы, 21 точка кисти и, при наличии ручного head_pose.csv, yaw/pitch/roll обучаются по разметке. Инструкции: [training/compact_refiner/README.md](training/compact_refiner/README.md). Старые synthetic-only веса не используются.
 
 ## Реальная запись Kinect
