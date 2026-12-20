@@ -251,3 +251,10 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 5. Добавить UI toggle и профили только после определения существующего UI framework.
 6. Выбрать безопасный input backend и сделать интеграционный тест с явным opt-in.
 7. Измерить CPU overhead при enabled/disabled; при disabled overhead должен быть практически нулевым.
+
+### Исследование жестов (2026-12-21)
+- Google MediaPipe Gesture Recognizer документирует 21 landmark на руку, handedness и confidence score для категорий; стандартные классы включают Closed_Fist, Open_Palm, Pointing_Up, Thumb_Up и Victory. Документация: https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer
+- Полный опубликованный bundle около 8.37 MB включает palm detector + landmark model + gesture classifier; для Driver4VR не следует подключать весь bundle автоматически, потому что это дублировало бы поиск/трекинг рук. Исследовать возможность использовать только компактный классификатор поверх наших 21 landmarks, если его формат и лицензия подходят.
+- Классификатор должен выдавать Unknown/None при неуверенном/неизвестном жесте; нельзя преобразовывать слабый score в игровое действие. Model card: https://storage.googleapis.com/mediapipe-assets/gesture_recognizer/model_card_hand_gesture_classification_with_faireness_2022.pdf
+- ViGEmBus/ViGEmClient — известный путь виртуального геймпада для Windows, но upstream проект retired/archived с 2023 года: https://github.com/nefarius/ViGEmBus . Не делать его обязательной зависимостью и не считать активно поддерживаемым backend.
+- Пока в поддерживаемом cpp-engine нет действующего game-input/output слоя и настроек для него; legacy/kinect_vr/output/udp.py относится к архивному Python runtime и не является готовым игровым backend. Поэтому реализацию bindings/output начинать только после выбора целевой ОС и проверки доступных backend API/лицензий.
