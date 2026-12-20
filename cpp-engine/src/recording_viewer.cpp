@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -32,7 +33,33 @@ struct Options {
     std::uint16_t max_depth_mm{4500};
     double fps{30.0};
     bool export_report_only{false};
+    std::filesystem::path annotation_file;
 };
+
+struct LandmarkAnnotation {
+    std::size_t frame_number{};
+    std::string filename;
+    std::string landmark;
+    bool visible{true};
+    float x_px{};
+    float y_px{};
+    std::optional<std::uint16_t> depth_mm;
+    std::optional<float> x_m;
+    std::optional<float> y_m;
+    std::optional<float> z_m;
+};
+
+const std::vector<std::string>& hand_landmark_names() {
+    static const std::vector<std::string> names{
+        "wrist",
+        "thumb_cmc", "thumb_mcp", "thumb_ip", "thumb_tip",
+        "index_mcp", "index_pip", "index_dip", "index_tip",
+        "middle_mcp", "middle_pip", "middle_dip", "middle_tip",
+        "ring_mcp", "ring_pip", "ring_dip", "ring_tip",
+        "pinky_mcp", "pinky_pip", "pinky_dip", "pinky_tip"
+    };
+    return names;
+}
 
 struct ReportStats {
     std::size_t frames{};
@@ -235,19 +262,27 @@ public:
                 "Recording has no camera_intrinsics.txt. Accurate 3D replay requires saved Kinect calibration.");
         }
         intrinsics_ = driver4vr::load_camera_intrinsics(calibration);
+        annotation_file_ = options_.annotation_file.empty()
+            ? sequence_.directory() / "landmarks.csv"
+            : options_.annotation_file;
+        load_annotations();
         if (!advance_frame()) {
             throw std::runtime_error("Recording contains no readable depth frames.");
         }
     }
 
     int run() {
-        cv::namedWindow(window_name_, cv::WINDOW_NORMAL);
-        cv::resizeWindow(window_name_, 960, 720);
+        // Keep the displayed image at native resolution so mouse clicks map
+        // exactly to the saved 640x480 depth coordinates.
+        cv::namedWindow(window_name_, cv::WINDOW_AUTOSIZE);
+        cv::setMouseCallback(window_name_, mouse_callback, this);
 
         std::cout << "Offline Kinect recording viewer\n"
                   << "Recording: " << sequence_.directory().string() << '\n'
                   << "Frames: " << sequence_.frame_count() << '\n'
-                  << "Controls: SPACE play/pause, N next, R restart, +/- speed, O overlay, E export full report, Q/Esc quit.\n";
+                  << "Landmarks: " << annotation_file_.string() << '\n'
+                  << "Controls: SPACE play/pause, N next, R restart, +/- speed, O overlay, "
+                     "A annotate, E export report, Q/Esc quit.\n";
 
         auto next_frame_at = Clock::now() +
             std::chrono::duration_cast<Clock::duration>(frame_interval());
@@ -296,6 +331,56 @@ public:
             } else if (key == 'o' || key == 'O') {
                 show_overlay_ = !show_overlay_;
                 dirty = true;
+            } else if (key == 'a' || key == 'A') {
+                annotation_mode_ = !annotation_mode_;
+                if (annotation_mode_) {
+                    playing_ = false;
+                    status_message_ = "Annotation mode: click a point to save it";
+                } else {
+                    status_message_ = "Annotation mode disabled";
+                }
+                dirty = true;
+            } else if (key == 'h' || key == 'H') {
+                annotate_head_ = true;
+                dirty = true;
+            } else if (key == 'l' || key == 'L') {
+                annotate_head_ = false;
+                active_hand_side_ = "left";
+                dirty = true;
+            } else if (key == 'r' || key == 'R') {
+                // Restart is handled above; use TAB to change side.
+                restart();
+                dirty = true;
+            } else if (key == 9) {
+                annotate_head_ = false;
+                active_hand_side_ = active_hand_side_ == "left" ? "right" : "left";
+                dirty = true;
+            } else if (key == '[') {
+                annotate_head_ = false;
+                if (active_joint_index_ > 0U) {
+                    --active_joint_index_;
+                }
+                dirty = true;
+            } else if (key == ']') {
+                annotate_head_ = false;
+                active_joint_index_ = std::min(
+                    active_joint_index_ + 1U, hand_landmark_names().size() - 1U);
+                dirty = true;
+            } else if (key >= '0' && key <= '9') {
+                annotate_head_ = false;
+                active_joint_index_ = std::min(
+                    static_cast<std::size_t>(key - '0'), hand_landmark_names().size() - 1U);
+                dirty = true;
+            } else if (key == 'i' || key == 'I') {
+                mark_active_occluded();
+                dirty = true;
+            } else if (key == 'c' || key == 'C') {
+                clear_active_annotation();
+                dirty = true;
+            } else if (key == 's' || key == 'S') {
+                save_annotations();
+                status_message_ = "Landmarks saved";
+                dirty = true;
             } else if (key == 'e' || key == 'E') {
                 export_report();
                 dirty = true;
@@ -308,6 +393,249 @@ public:
 
 private:
     static constexpr const char* window_name_ = "Driver4VR - Kinect Recording (offline)";
+
+    static void mouse_callback(int event, int x, int y, int, void* userdata) {
+        if (event != cv::EVENT_LBUTTONDOWN || userdata == nullptr) {
+            return;
+        }
+        auto* self = static_cast<RecordingViewer*>(userdata);
+        self->handle_annotation_click(x, y);
+    }
+
+    std::string active_landmark_name() const {
+        if (annotate_head_) {
+            return "head_center";
+        }
+        return active_hand_side_ + "_" + hand_landmark_names()[active_joint_index_];
+    }
+
+    std::optional<std::uint16_t> sample_depth(std::size_t x, std::size_t y) const {
+        std::vector<std::uint16_t> samples;
+        const auto min_x = x > 3U ? x - 3U : 0U;
+        const auto min_y = y > 3U ? y - 3U : 0U;
+        const auto max_x = std::min(x + 3U, latest_frame_.width - 1U);
+        const auto max_y = std::min(y + 3U, latest_frame_.height - 1U);
+        for (std::size_t py = min_y; py <= max_y; ++py) {
+            for (std::size_t px = min_x; px <= max_x; ++px) {
+                const auto value = latest_frame_.depth_mm[py * latest_frame_.width + px];
+                if (value >= options_.min_depth_mm && value <= options_.max_depth_mm) {
+                    samples.push_back(value);
+                }
+            }
+        }
+        if (samples.empty()) {
+            return std::nullopt;
+        }
+        const auto middle = samples.begin() +
+            static_cast<std::ptrdiff_t>(samples.size() / 2U);
+        std::nth_element(samples.begin(), middle, samples.end());
+        return *middle;
+    }
+
+    void handle_annotation_click(int x, int y) {
+        if (!annotation_mode_ || !latest_frame_.valid()) {
+            return;
+        }
+        if (x < 0 || y < 0 ||
+            x >= static_cast<int>(latest_frame_.width) ||
+            y >= static_cast<int>(latest_frame_.height)) {
+            return;
+        }
+
+        LandmarkAnnotation annotation;
+        annotation.frame_number = sequence_.frames_read();
+        annotation.filename = sequence_.current_path().filename().string();
+        annotation.landmark = active_landmark_name();
+        annotation.visible = true;
+        annotation.x_px = static_cast<float>(x);
+        annotation.y_px = static_cast<float>(y);
+        annotation.depth_mm = sample_depth(
+            static_cast<std::size_t>(x), static_cast<std::size_t>(y));
+        if (annotation.depth_mm && intrinsics_.fx > 0.0F && intrinsics_.fy > 0.0F) {
+            const float z = static_cast<float>(*annotation.depth_mm) / 1000.0F;
+            annotation.x_m = (annotation.x_px - intrinsics_.cx) * z / intrinsics_.fx;
+            annotation.y_m = (annotation.y_px - intrinsics_.cy) * z / intrinsics_.fy;
+            annotation.z_m = z;
+        }
+
+        annotations_[{annotation.filename, annotation.landmark}] = annotation;
+        try {
+            save_annotations();
+            status_message_ = "Saved " + annotation.landmark;
+        } catch (const std::exception& error) {
+            status_message_ = std::string("Landmark save failed: ") + error.what();
+            std::cerr << status_message_ << '\n';
+        }
+    }
+
+    void mark_active_occluded() {
+        if (!annotation_mode_) {
+            return;
+        }
+        LandmarkAnnotation annotation;
+        annotation.frame_number = sequence_.frames_read();
+        annotation.filename = sequence_.current_path().filename().string();
+        annotation.landmark = active_landmark_name();
+        annotation.visible = false;
+        annotations_[{annotation.filename, annotation.landmark}] = annotation;
+        try {
+            save_annotations();
+            status_message_ = "Marked occluded: " + annotation.landmark;
+        } catch (const std::exception& error) {
+            status_message_ = std::string("Landmark save failed: ") + error.what();
+        }
+    }
+
+    void clear_active_annotation() {
+        if (!annotation_mode_) {
+            return;
+        }
+        const auto filename = sequence_.current_path().filename().string();
+        annotations_.erase({filename, active_landmark_name()});
+        try {
+            save_annotations();
+            status_message_ = "Cleared " + active_landmark_name();
+        } catch (const std::exception& error) {
+            status_message_ = std::string("Landmark save failed: ") + error.what();
+        }
+    }
+
+    void load_annotations() {
+        if (!std::filesystem::exists(annotation_file_)) {
+            return;
+        }
+        std::ifstream input(annotation_file_);
+        if (!input) {
+            throw std::runtime_error("Cannot open landmark annotations: " + annotation_file_.string());
+        }
+        std::string line;
+        const std::string expected_header =
+            "frame_number,filename,landmark,visibility,x_px,y_px,depth_mm,x_m,y_m,z_m";
+        if (!std::getline(input, line) || line != expected_header) {
+            throw std::runtime_error("Unsupported landmark annotation CSV header: " +
+                                     annotation_file_.string());
+        }
+        std::size_t line_number = 1U;
+        while (std::getline(input, line)) {
+            ++line_number;
+            if (line.empty()) {
+                continue;
+            }
+            std::stringstream row(line);
+            std::vector<std::string> fields;
+            std::string field;
+            while (std::getline(row, field, ',')) {
+                fields.push_back(field);
+            }
+            if (fields.size() != 10U) {
+                throw std::runtime_error("Malformed landmark row at line " +
+                                         std::to_string(line_number));
+            }
+            LandmarkAnnotation annotation;
+            try {
+                annotation.frame_number = static_cast<std::size_t>(std::stoull(fields[0]));
+                annotation.filename = fields[1];
+                annotation.landmark = fields[2];
+                if (annotation.filename.empty() || annotation.landmark.empty()) {
+                    throw std::invalid_argument("empty filename or landmark");
+                }
+                if (fields[3] == "visible") {
+                    annotation.visible = true;
+                    annotation.x_px = std::stof(fields[4]);
+                    annotation.y_px = std::stof(fields[5]);
+                    if (!fields[6].empty()) {
+                        const auto depth = std::stoul(fields[6]);
+                        if (depth > 10000UL) {
+                            throw std::out_of_range("depth");
+                        }
+                        annotation.depth_mm = static_cast<std::uint16_t>(depth);
+                    }
+                    if (!fields[7].empty() && !fields[8].empty() && !fields[9].empty()) {
+                        annotation.x_m = std::stof(fields[7]);
+                        annotation.y_m = std::stof(fields[8]);
+                        annotation.z_m = std::stof(fields[9]);
+                    }
+                } else if (fields[3] == "occluded") {
+                    annotation.visible = false;
+                } else {
+                    throw std::invalid_argument("visibility must be visible or occluded");
+                }
+            } catch (const std::exception&) {
+                throw std::runtime_error("Invalid landmark annotation at line " +
+                                         std::to_string(line_number));
+            }
+            annotations_[{annotation.filename, annotation.landmark}] = annotation;
+        }
+    }
+
+    void save_annotations() const {
+        const auto temporary_path = annotation_file_.string() + ".tmp";
+        std::ofstream output(temporary_path, std::ios::trunc);
+        if (!output) {
+            throw std::runtime_error("Cannot create landmark annotation file: " + temporary_path);
+        }
+        output << "frame_number,filename,landmark,visibility,x_px,y_px,depth_mm,x_m,y_m,z_m\n";
+        output << std::fixed << std::setprecision(3);
+        for (const auto& entry : annotations_) {
+            const auto& annotation = entry.second;
+            output << annotation.frame_number << ',' << annotation.filename << ','
+                   << annotation.landmark << ','
+                   << (annotation.visible ? "visible" : "occluded") << ',';
+            if (annotation.visible) {
+                output << annotation.x_px << ',' << annotation.y_px << ',';
+                if (annotation.depth_mm) {
+                    output << *annotation.depth_mm;
+                }
+                output << ',';
+                if (annotation.x_m && annotation.y_m && annotation.z_m) {
+                    output << *annotation.x_m << ',' << *annotation.y_m << ',' << *annotation.z_m;
+                } else {
+                    output << ",,";
+                }
+            } else {
+                output << ",,,,,";
+            }
+            output << '\n';
+        }
+        output.flush();
+        if (!output) {
+            throw std::runtime_error("Failed while writing landmark annotations: " + temporary_path);
+        }
+        output.close();
+        std::error_code error;
+        std::filesystem::rename(temporary_path, annotation_file_, error);
+        if (error) {
+            std::filesystem::remove(annotation_file_, error);
+            error.clear();
+            std::filesystem::rename(temporary_path, annotation_file_, error);
+            if (error) {
+                throw std::runtime_error("Cannot publish landmark annotations: " + error.message());
+            }
+        }
+    }
+
+    void draw_annotation_overlay(cv::Mat& image) const {
+        const auto filename = sequence_.current_path().filename().string();
+        for (const auto& entry : annotations_) {
+            const auto& annotation = entry.second;
+            if (annotation.filename != filename || !annotation.visible) {
+                continue;
+            }
+            const cv::Point point(
+                static_cast<int>(std::lround(annotation.x_px)),
+                static_cast<int>(std::lround(annotation.y_px)));
+            cv::Scalar color(255, 255, 255);
+            if (annotation.landmark.rfind("left_", 0U) == 0U) {
+                color = cv::Scalar(255, 255, 0);
+            } else if (annotation.landmark.rfind("right_", 0U) == 0U) {
+                color = cv::Scalar(255, 0, 255);
+            }
+            const int radius = annotation.landmark == active_landmark_name() ? 7 : 4;
+            cv::circle(image, point, radius, color, 2, cv::LINE_AA);
+            cv::putText(image, annotation.landmark, point + cv::Point(8, -5),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.32, color, 1, cv::LINE_AA);
+        }
+    }
 
     std::chrono::duration<double> frame_interval() const {
         return std::chrono::duration<double>(1.0 / (options_.fps * speed_));
@@ -445,6 +773,7 @@ private:
         color.setTo(cv::Scalar(0, 0, 0), valid_mask == 0);
 
         draw_tracking_overlay(color);
+        draw_annotation_overlay(color);
 
         const char* body_status = tracking_output_.body_found ? "FOUND" : "NOT FOUND";
         const cv::Scalar body_color = tracking_output_.body_found
@@ -491,16 +820,32 @@ private:
                     cv::FONT_HERSHEY_SIMPLEX, 0.40,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
+        if (annotation_mode_) {
+            std::ostringstream annotation_line;
+            std::size_t visible_count = 0U;
+            const auto current_filename = sequence_.current_path().filename().string();
+            for (const auto& entry : annotations_) {
+                if (entry.second.filename == current_filename && entry.second.visible) {
+                    ++visible_count;
+                }
+            }
+            annotation_line << "ANNOTATE ON | " << active_landmark_name()
+                            << " | points this frame: " << visible_count
+                            << " | click=visible I=occluded C=clear [ ]=joint TAB=side";
+            cv::putText(color, annotation_line.str(), cv::Point(10, 134),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.34,
+                        cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
+        }
         if (!status_message_.empty()) {
-            cv::putText(color, status_message_, cv::Point(10, 112),
-                        cv::FONT_HERSHEY_SIMPLEX, 0.38,
+            cv::putText(color, status_message_, cv::Point(10, 156),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.36,
                         cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
         }
 
         cv::putText(color,
-                    "SPACE play/pause | N next | R restart | +/- speed | O overlay | E report | Q quit",
+                    "A annotate | H head | L/R hand | [ ] joint | click save | I occluded | C clear | E report | Q quit",
                     cv::Point(10, color.rows - 12),
-                    cv::FONT_HERSHEY_SIMPLEX, 0.36,
+                    cv::FONT_HERSHEY_SIMPLEX, 0.31,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
         cv::imshow(window_name_, color);
@@ -519,6 +864,12 @@ private:
     bool show_overlay_{true};
     double speed_{1.0};
     std::string status_message_;
+    std::filesystem::path annotation_file_;
+    std::map<std::pair<std::string, std::string>, LandmarkAnnotation> annotations_;
+    bool annotation_mode_{false};
+    bool annotate_head_{true};
+    std::string active_hand_side_{"left"};
+    std::size_t active_joint_index_{0U};
 };
 
 std::uint16_t parse_depth_value(const std::string& value, const char* option_name) {
@@ -538,7 +889,7 @@ std::uint16_t parse_depth_value(const std::string& value, const char* option_nam
 Options parse_options(int argc, char** argv) {
     if (argc < 2) {
         throw std::invalid_argument(
-            "Usage: driver4vr_recording_viewer <recording-directory> [--min-mm N] [--max-mm N] [--fps N] [--report-dir PATH]");
+            "Usage: driver4vr_recording_viewer <recording-directory> [--min-mm N] [--max-mm N] [--fps N] [--report-dir PATH] [--landmarks PATH]");
     }
 
     Options options;
@@ -579,6 +930,11 @@ Options parse_options(int argc, char** argv) {
             options.report_directory = value;
             if (options.report_directory.empty()) {
                 throw std::invalid_argument("--report-dir cannot be empty");
+            }
+        } else if (argument == "--landmarks") {
+            options.annotation_file = value;
+            if (options.annotation_file.empty()) {
+                throw std::invalid_argument("--landmarks cannot be empty");
             }
         } else {
             throw std::invalid_argument("Unknown option: " + argument);
