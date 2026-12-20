@@ -113,6 +113,52 @@ The command returns non-zero if an annotation fails, the selected person has inv
 
 CI builds and tests with GCC and Clang. The Clang job additionally replays all annotated recordings and uploads the per-frame diagnostics artifact. Add labels and ranges as documented in [`../recordings/README.md`](../recordings/README.md).
 
+## Offline recording GUI (no Kinect required)
+
+The recording viewer replays a saved PGM session through the same native C++ detector and tracking pipeline. It needs OpenCV, saved camera_intrinsics.txt and the recording folder; it does not open a USB device or initialize libfreenect.
+
+For a machine that has no Kinect or libfreenect development package, build only the offline target:
+
+    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-recording-viewer \
+      -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF \
+      -DDRIVER4VR_BUILD_RECORDING_VIEWER=ON
+    cmake --build build/cpp-recording-viewer --target driver4vr_recording_viewer -j"$(nproc)"
+
+Launch the saved session:
+
+    ./build/cpp-recording-viewer/driver4vr_recording_viewer \
+      recordings/kinect-1797746161537
+
+Keyboard controls:
+
+- SPACE: play / pause.
+- N: next frame.
+- R: restart from frame one (the temporal pipeline is reset too).
+- + / -: increase / decrease playback speed.
+- O: toggle the detection overlay.
+- E: replay the entire recording and export a complete report.
+- Q / Esc: quit.
+
+The overlay displays the selected person's 2D bounding box, the filtered head position, unordered H1/H2 hand proposals, person-presence status, floor/scene geometry, physical component dimensions and head-profile/fallback stage. H1/H2 are detector candidate order, not anatomical LEFT/RIGHT identities.
+
+## Full report export
+
+Press E in the GUI to create:
+
+    recording-reports/kinect-1797746161537/frame-report.csv
+    recording-reports/kinect-1797746161537/summary.md
+
+The CSV has one row per source frame and contains person detection, selected-component bounds and area, floor validity, plane count, physical width/height/depth, head observed/predicted/lost state, head profile diagnostics and pixel/3D/confidence values for up to two unordered hand candidates.
+
+The same report can be created without opening a GUI:
+
+    ./build/cpp-recording-viewer/driver4vr_recording_viewer \
+      --export-report-only recordings/kinect-1797746161537 \
+      --report-dir build/kinect-cpp-report
+
+This export replays all source frames from the beginning with a fresh temporal pipeline. It does not depend on the position where the GUI playback is paused.
+
 ## Architecture rules
 
 - Capture, preprocessing, detection, association, temporal filtering and output stay separate.
