@@ -22,6 +22,14 @@ int main(int argc, char** argv) {
 
     try {
         driver4vr::PgmSequenceSource sequence(argv[1], loop);
+        const auto calibration_path = sequence.directory() / "camera_intrinsics.txt";
+        driver4vr::CameraIntrinsics intrinsics{};
+        if (std::filesystem::exists(calibration_path)) {
+            intrinsics = driver4vr::load_camera_intrinsics(calibration_path);
+            std::cout << "Calibration: recorded Kinect factory intrinsics\n";
+        } else {
+            std::cerr << "Warning: no camera_intrinsics.txt; using provisional intrinsics.\n";
+        }
         std::cout << "Frames: " << sequence.frame_count()
                   << " (lexicographical filename order)\n";
 
