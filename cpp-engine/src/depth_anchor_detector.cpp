@@ -363,11 +363,60 @@ bool is_boundary_pixel(
            mask[index - width] == 0 || mask[index + width] == 0;
 }
 
+float body_selection_continuity(
+    const Component2D& component,
+    const std::array<std::size_t, 4>& previous) {
+    const float previous_min_x = static_cast<float>(previous[0]);
+    const float previous_min_y = static_cast<float>(previous[1]);
+    const float previous_max_x = static_cast<float>(previous[2]);
+    const float previous_max_y = static_cast<float>(previous[3]);
+    const float current_min_x = static_cast<float>(component.min_x);
+    const float current_min_y = static_cast<float>(component.min_y);
+    const float current_max_x = static_cast<float>(component.max_x);
+    const float current_max_y = static_cast<float>(component.max_y);
+
+    const float intersection_width = std::max(
+        0.0F, std::min(previous_max_x, current_max_x) -
+                  std::max(previous_min_x, current_min_x) + 1.0F);
+    const float intersection_height = std::max(
+        0.0F, std::min(previous_max_y, current_max_y) -
+                  std::max(previous_min_y, current_min_y) + 1.0F);
+    const float intersection = intersection_width * intersection_height;
+    const float previous_area =
+        (previous_max_x - previous_min_x + 1.0F) *
+        (previous_max_y - previous_min_y + 1.0F);
+    const float current_area =
+        (current_max_x - current_min_x + 1.0F) *
+        (current_max_y - current_min_y + 1.0F);
+    const float union_area = previous_area + current_area - intersection;
+    const float iou = union_area > 0.0F ? intersection / union_area : 0.0F;
+
+    const float previous_center_x = (previous_min_x + previous_max_x) * 0.5F;
+    const float previous_center_y = (previous_min_y + previous_max_y) * 0.5F;
+    const float current_center_x = (current_min_x + current_max_x) * 0.5F;
+    const float current_center_y = (current_min_y + current_max_y) * 0.5F;
+    const float center_distance = std::hypot(
+        current_center_x - previous_center_x,
+        current_center_y - previous_center_y);
+    const float previous_diagonal = std::hypot(
+        previous_max_x - previous_min_x + 1.0F,
+        previous_max_y - previous_min_y + 1.0F);
+    const float current_diagonal = std::hypot(
+        current_max_x - current_min_x + 1.0F,
+        current_max_y - current_min_y + 1.0F);
+    const float maximum_distance = std::max(
+        64.0F, std::max(previous_diagonal, current_diagonal) * 0.90F);
+    const float distance_score = std::clamp(
+        1.0F - center_distance / maximum_distance, 0.0F, 1.0F);
+    return std::max(iou, distance_score * 0.75F);
+}
+
 const Component2D* select_body_component(
     const std::vector<Component2D>& components,
     std::size_t frame_width,
     std::size_t frame_height,
-    const DepthAnchorConfig& config) {
+    const DepthAnchorConfig& config,
+    const std::array<std::size_t, 4>* previous_bounds) {
     const double frame_area = static_cast<double>(frame_width) *
                               static_cast<double>(frame_height);
     const auto relative_min_area = static_cast<std::size_t>(
@@ -441,6 +490,16 @@ const Component2D* select_body_component(
                     0.15F * aspect_score + 0.15F * fill_score;
         }
 
+        if (previous_bounds != nullptr) {
+            const float continuity = body_selection_continuity(component, *previous_bounds);
+            // Do not silently jump to a spatially unrelated person while the
+            // previous selection is still within its short loss grace period.
+            if (continuity < 0.10F) {
+                continue;
+            }
+            score += 1.15F * continuity;
+        }
+
         if (score > best_score) {
             best_score = score;
             best = &component;
@@ -491,11 +550,34 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     DepthAnchorCandidates output;
     const auto components = find_depth_components(
         frame, intrinsics, config_.segmentation, &scene_model_);
+    if (previous_frame_width_ != frame.width ||
+        previous_frame_height_ != frame.height) {
+        previous_body_bounds_.reset();
+        body_selection_misses_ = 0;
+        previous_frame_width_ = frame.width;
+        previous_frame_height_ = frame.height;
+    }
+
+    constexpr std::size_t maximum_body_selection_misses = 10;
     const auto* selected_body = select_body_component(
-        components, frame.width, frame.height, config_);
+        components, frame.width, frame.height, config_,
+        previous_body_bounds_ ? &*previous_body_bounds_ : nullptr);
     if (selected_body == nullptr) {
+        if (previous_body_bounds_) {
+            ++body_selection_misses_;
+            if (body_selection_misses_ >= maximum_body_selection_misses) {
+                previous_body_bounds_.reset();
+                body_selection_misses_ = 0;
+            }
+        }
         return output;
     }
+
+    body_selection_misses_ = 0;
+    previous_body_bounds_ = std::array<std::size_t, 4>{
+        selected_body->min_x, selected_body->min_y,
+        selected_body->max_x, selected_body->max_y
+    };
 
     const auto& base_body = *selected_body;
     std::vector<const Component2D*> silhouette_components{&base_body};
