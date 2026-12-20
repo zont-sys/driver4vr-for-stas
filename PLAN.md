@@ -84,7 +84,7 @@
 ### Immediate engineering prerequisites
 
 1. [x] Add deterministic PGM sequence playback: lexicographical ordering, EOF, rewind, optional looping, consistent-dimension checks, CTest coverage, and a per-frame sequence inspector. Clang/GCC build and test execution still need to be confirmed on the user's machine.
-2. [ ] Add a proper Kinect camera calibration path. Replace provisional camera intrinsics with measured/validated parameters; keep all internal positions in metres and preserve the original depth in millimetres.
+2. [x] Add a Kinect calibration path: derive focal lengths from the connected device's libfreenect factory camera-to-world mapping and save per-session 640x480 intrinsics beside PGM frames; the sequence inspector loads the saved calibration. [ ] Verify the projected coordinates against known physical targets at multiple distances and image locations on the user's actual sensor.
 3. [ ] Define a common C++ tracking result for head and hands: 3D position, confidence, timestamp, and `observed` / `predicted` / `lost` state. Keep orientation confidence separate from position confidence.
 
 ### Priority: reliable head + both hands tracking
