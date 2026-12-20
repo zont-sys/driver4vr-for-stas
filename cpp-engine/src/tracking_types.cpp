@@ -29,9 +29,11 @@ bool valid_orientation(const Quaternionf& value) noexcept {
 } // namespace
 
 bool valid_tracked_point(const TrackedPoint& point) noexcept {
-    const bool valid_id = point.id == TrackId::Head ||
-                          point.id == TrackId::LeftHand ||
-                          point.id == TrackId::RightHand;
+    const bool valid_id =
+        point.id == TrackId::Head || point.id == TrackId::LeftHand ||
+        point.id == TrackId::RightHand || point.id == TrackId::Neck ||
+        point.id == TrackId::LeftShoulder || point.id == TrackId::RightShoulder ||
+        point.id == TrackId::LeftElbow || point.id == TrackId::RightElbow;
     const bool valid_state = point.state == TrackingState::Observed ||
                              point.state == TrackingState::Predicted ||
                              point.state == TrackingState::Lost;
@@ -63,6 +65,11 @@ const char* to_string(TrackId id) noexcept {
     case TrackId::Head: return "head";
     case TrackId::LeftHand: return "left_hand";
     case TrackId::RightHand: return "right_hand";
+    case TrackId::Neck: return "neck";
+    case TrackId::LeftShoulder: return "left_shoulder";
+    case TrackId::RightShoulder: return "right_shoulder";
+    case TrackId::LeftElbow: return "left_elbow";
+    case TrackId::RightElbow: return "right_elbow";
     }
     return "unknown";
 }
