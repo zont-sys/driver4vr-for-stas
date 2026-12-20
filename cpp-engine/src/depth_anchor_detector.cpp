@@ -558,7 +558,7 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
         previous_frame_height_ = frame.height;
     }
 
-    constexpr std::size_t maximum_body_selection_misses = 10;
+    constexpr std::size_t maximum_body_selection_misses = 3;
     const auto* selected_body = select_body_component(
         components, frame.width, frame.height, config_,
         previous_body_bounds_ ? &*previous_body_bounds_ : nullptr);
@@ -574,10 +574,6 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     }
 
     body_selection_misses_ = 0;
-    previous_body_bounds_ = std::array<std::size_t, 4>{
-        selected_body->min_x, selected_body->min_y,
-        selected_body->max_x, selected_body->max_y
-    };
 
     const auto& base_body = *selected_body;
     std::vector<const Component2D*> silhouette_components{&base_body};
@@ -635,6 +631,12 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     output.body_min_y_px = body_min_y;
     output.body_max_x_px = body_max_x;
     output.body_max_y_px = body_max_y;
+
+    // Match the next frame against the visible union, not only the torso's
+    // seed component: arms may be disconnected and re-attached each frame.
+    previous_body_bounds_ = std::array<std::size_t, 4>{
+        body_min_x, body_min_y, body_max_x, body_max_y
+    };
 
     output.body_found = true;
     const std::size_t width = frame.width;
