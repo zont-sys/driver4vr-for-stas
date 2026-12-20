@@ -87,8 +87,10 @@ DepthTrackingFrame DepthTrackingPipeline::process(
     // temporal side correction from the segmented person. Prefer its
     // anatomical hand tracks when both shoulder/elbow chains are available.
     if (result.upper_body.anatomical_sides_valid) {
-        result.left_hand = result.upper_body.left_hand.point;
-        result.right_hand = result.upper_body.right_hand.point;
+        result.left_hand = prefer_tracked_point(
+            result.left_hand, result.upper_body.left_hand.point);
+        result.right_hand = prefer_tracked_point(
+            result.right_hand, result.upper_body.right_hand.point);
         result.hand_identity_available = true;
         result.hand_identity_ambiguous = false;
     }
