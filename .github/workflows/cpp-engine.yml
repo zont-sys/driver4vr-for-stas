@@ -75,3 +75,42 @@ jobs:
 
       - name: Run unit tests
         run: ctest --test-dir build/cpp-engine --output-on-failure
+
+      - name: Replay real Kinect recording (Clang only)
+        if: matrix.compiler == 'clang'
+        shell: bash
+        run: |
+          recording="recordings/kinect-1797746161537"
+          if [ ! -f "${recording}/recording.csv" ]; then
+            echo "No committed Kinect recording found; skipping real-recording replay."
+            exit 0
+          fi
+
+          ./build/cpp-engine/driver4vr_depth_sequence_inspect "${recording}" \
+            > build/kinect-recording-report.txt
+
+          frames=$(grep -c '^frame=' build/kinect-recording-report.txt || true)
+          body_found=$(grep -c 'body=yes' build/kinect-recording-report.txt || true)
+          head_found=$(grep -vc 'head=lost' build/kinect-recording-report.txt || true)
+          head_profile=$(grep -c 'head_profile=yes' build/kinect-recording-report.txt || true)
+          two_hand_candidates=$(grep -c 'hand_candidates=2' build/kinect-recording-report.txt || true)
+
+          {
+            echo "### Real Kinect recording replay"
+            echo "- Frames processed: ${frames}"
+            echo "- Frames with a selected person: ${body_found}"
+            echo "- Frames with a head proposal: ${head_found}"
+            echo "- Frames using the 3D head profile: ${head_profile}"
+            echo "- Frames with two hand candidates: ${two_hand_candidates}"
+            echo
+            echo "Full per-frame diagnostics are attached as the `kinect-recording-report` artifact."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload real Kinect diagnostics
+        if: always() && matrix.compiler == 'clang'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinect-recording-report
+          path: build/kinect-recording-report.txt
+          if-no-files-found: ignore
+          retention-days: 7
