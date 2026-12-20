@@ -184,10 +184,15 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
         float score{};
     };
     std::vector<HandProposal> proposals;
+    proposals.reserve(config_.max_hand_candidates);
+    std::vector<PixelSample> patch;
+    patch.reserve(128);
     const float torso_center_y = body_top + body_height * 0.50F;
     const float bottom_limit = body_top + body_height * config_.hand_bottom_fraction;
     const float head_exclusion = body_width * config_.head_exclusion_half_width_fraction;
     const float patch_radius = std::max(3.0F, body_height * config_.hand_patch_radius_fraction);
+    const float nms_radius = std::max(6.0F, body_height * config_.hand_nms_radius_fraction);
+    const float nms_radius_squared = nms_radius * nms_radius;
     const int radius = static_cast<int>(std::ceil(patch_radius));
 
     for (const auto pixel_index : body.pixel_indices) {
@@ -216,13 +221,31 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
                                    std::max(1.0F, body_height * 0.5F);
         const float score = std::sqrt(normalized_x * normalized_x +
                                       normalized_y * normalized_y * 0.35F);
+        if (score < 0.35F) {
+            continue;
+        }
+
+        std::size_t nearby_index = proposals.size();
+        bool dominated = false;
+        for (std::size_t i = 0; i < proposals.size(); ++i) {
+            const float dx = fx - proposals[i].candidate.center_x_px;
+            const float dy = fy - proposals[i].candidate.center_y_px;
+            if (dx * dx + dy * dy < nms_radius_squared) {
+                nearby_index = i;
+                dominated = score <= proposals[i].score;
+                break;
+            }
+        }
+        if (dominated) {
+            continue;
+        }
 
         const int x0 = std::max(0, static_cast<int>(x) - radius);
         const int y0 = std::max(0, static_cast<int>(y) - radius);
         const int x1 = std::min(static_cast<int>(width) - 1, static_cast<int>(x) + radius);
         const int y1 = std::min(static_cast<int>(height) - 1, static_cast<int>(y) + radius);
 
-        std::vector<PixelSample> patch;
+        patch.clear();
         for (int py = y0; py <= y1; ++py) {
             for (int px = x0; px <= x1; ++px) {
                 const float dx = static_cast<float>(px) - fx;
@@ -255,9 +278,12 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
                       static_cast<float>(config_.min_hand_pixels * 4));
         const float confidence = 0.20F + 0.30F * support +
                                  0.25F * std::clamp(score, 0.0F, 1.0F);
-        proposals.push_back(HandProposal{
-            make_candidate(patch, intrinsics, confidence), score
-        });
+        HandProposal proposal{make_candidate(patch, intrinsics, confidence), score};
+        if (nearby_index < proposals.size()) {
+            proposals[nearby_index] = std::move(proposal);
+        } else {
+            proposals.push_back(std::move(proposal));
+        }
     }
 
     std::sort(proposals.begin(), proposals.end(),
@@ -265,7 +291,6 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
             return left.score > right.score;
         });
 
-    const float nms_radius = std::max(6.0F, body_height * config_.hand_nms_radius_fraction);
     for (const auto& proposal : proposals) {
         const bool overlaps_existing = std::any_of(
             output.hands.begin(), output.hands.end(),
