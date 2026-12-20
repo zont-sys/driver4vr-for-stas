@@ -4,6 +4,7 @@
 #include "driver4vr/hand_identity_tracker.hpp"
 #include "driver4vr/tracking_types.hpp"
 
+#include <cstddef>
 #include <vector>
 
 namespace driver4vr {
