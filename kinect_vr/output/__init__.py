@@ -1,0 +1,1 @@
+"""Pose output adapters."""

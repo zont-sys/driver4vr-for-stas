@@ -1,0 +1,1204 @@
+{
+  "model": "models/neural_depth_pose_v1.npz",
+  "parameters": 124155,
+  "best_epoch": 22,
+  "val_metrics": {
+    "anchors": {
+      "head": {
+        "detection_rate": 0.9807976366322009,
+        "position_mean_cm": 10.579678535461426,
+        "position_median_cm": 8.107051849365234,
+        "position_p90_cm": 21.665315628051758,
+        "false_positive_rate": 0.11764705882352941
+      },
+      "hand_left": {
+        "detection_rate": 0.8878612716763006,
+        "position_mean_cm": 11.96655559539795,
+        "position_median_cm": 10.226703643798828,
+        "position_p90_cm": 22.186311721801758,
+        "false_positive_rate": 0.2962962962962963
+      },
+      "hand_right": {
+        "detection_rate": 0.8867924528301887,
+        "position_mean_cm": 13.897849082946777,
+        "position_median_cm": 13.512886047363281,
+        "position_p90_cm": 24.249099731445312,
+        "false_positive_rate": 0.34868421052631576
+      }
+    },
+    "orientation": {
+      "mean_deg": 50.70202489298462,
+      "median_deg": 41.10007042511172,
+      "front_mean_deg": 46.34365346866301,
+      "back_mean_deg": 106.56033620877989,
+      "confident_mean_deg": 50.70202489298462,
+      "rotation_confidence_mae": 0.08392602205276489
+    }
+  },
+  "val_score": 37.76534086087999,
+  "test_metrics": {
+    "anchors": {
+      "head": {
+        "detection_rate": 0.9894419306184012,
+        "position_mean_cm": 10.680275917053223,
+        "position_median_cm": 8.223466873168945,
+        "position_p90_cm": 21.475046157836914,
+        "false_positive_rate": 0.1543026706231454
+      },
+      "hand_left": {
+        "detection_rate": 0.8839080459770114,
+        "position_mean_cm": 11.357548713684082,
+        "position_median_cm": 10.34639835357666,
+        "position_p90_cm": 21.318103790283203,
+        "false_positive_rate": 0.3153846153846154
+      },
+      "hand_right": {
+        "detection_rate": 0.9024676850763808,
+        "position_mean_cm": 13.842638969421387,
+        "position_median_cm": 13.587822914123535,
+        "position_p90_cm": 24.540546417236328,
+        "false_positive_rate": 0.2953020134228188
+      }
+    },
+    "orientation": {
+      "mean_deg": 50.27150823212533,
+      "median_deg": 40.854143492814075,
+      "front_mean_deg": 45.832043698002465,
+      "back_mean_deg": 108.45683063679938,
+      "confident_mean_deg": 50.27150823212533,
+      "rotation_confidence_mae": 0.08297459781169891
+    }
+  },
+  "test_score": 37.11799976566953,
+  "history": [
+    {
+      "epoch": 1,
+      "seconds": 12.72,
+      "lr": 0.0019918726183051198,
+      "train": {
+        "heat": 1.6843,
+        "offset": 0.3504,
+        "depth": 0.1679,
+        "orient_deg": 60.6019,
+        "rot_conf": 0.2654,
+        "loss": 4.8012
+      },
+      "val_score": 58.8431,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.8094534711964549,
+            "position_mean_cm": 16.079988479614258,
+            "position_median_cm": 18.201963424682617,
+            "position_p90_cm": 26.259422302246094,
+            "false_positive_rate": 0.08668730650154799
+          },
+          "hand_left": {
+            "detection_rate": 0.3745664739884393,
+            "position_mean_cm": 17.583635330200195,
+            "position_median_cm": 15.20759105682373,
+            "position_p90_cm": 34.62234878540039,
+            "false_positive_rate": 0.08888888888888889
+          },
+          "hand_right": {
+            "detection_rate": 0.4540094339622642,
+            "position_mean_cm": 22.194541931152344,
+            "position_median_cm": 18.204904556274414,
+            "position_p90_cm": 45.91775894165039,
+            "false_positive_rate": 0.18421052631578946
+          }
+        },
+        "orientation": {
+          "mean_deg": 58.810717081597744,
+          "median_deg": 54.055254829173776,
+          "front_mean_deg": 53.207996725238985,
+          "back_mean_deg": 130.61701062839973,
+          "confident_mean_deg": 58.810717081597744,
+          "rotation_confidence_mae": 0.08382682502269745
+        }
+      }
+    },
+    {
+      "epoch": 2,
+      "seconds": 11.64,
+      "lr": 0.0019676295349746148,
+      "train": {
+        "heat": 1.034,
+        "offset": 0.2516,
+        "depth": 0.1163,
+        "orient_deg": 55.7923,
+        "rot_conf": 0.1928,
+        "loss": 3.6975
+      },
+      "val_score": 48.8199,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.8419497784342689,
+            "position_mean_cm": 10.860395431518555,
+            "position_median_cm": 8.541677474975586,
+            "position_p90_cm": 23.121139526367188,
+            "false_positive_rate": 0.06811145510835913
+          },
+          "hand_left": {
+            "detection_rate": 0.7132947976878613,
+            "position_mean_cm": 13.91076374053955,
+            "position_median_cm": 12.79875373840332,
+            "position_p90_cm": 24.310516357421875,
+            "false_positive_rate": 0.23703703703703705
+          },
+          "hand_right": {
+            "detection_rate": 0.6049528301886793,
+            "position_mean_cm": 15.126397132873535,
+            "position_median_cm": 14.46094036102295,
+            "position_p90_cm": 27.32895278930664,
+            "false_positive_rate": 0.17763157894736842
+          }
+        },
+        "orientation": {
+          "mean_deg": 59.76235665546047,
+          "median_deg": 53.591791822709716,
+          "front_mean_deg": 54.24537448261244,
+          "back_mean_deg": 130.4698016462473,
+          "confident_mean_deg": 59.76235665546047,
+          "rotation_confidence_mae": 0.08196387439966202
+        }
+      }
+    },
+    {
+      "epoch": 3,
+      "seconds": 11.72,
+      "lr": 0.0019276855558857224,
+      "train": {
+        "heat": 0.9391,
+        "offset": 0.2316,
+        "depth": 0.1054,
+        "orient_deg": 50.2182,
+        "rot_conf": 0.192,
+        "loss": 3.3565
+      },
+      "val_score": 50.4868,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9453471196454948,
+            "position_mean_cm": 15.218907356262207,
+            "position_median_cm": 14.85158920288086,
+            "position_p90_cm": 26.527671813964844,
+            "false_positive_rate": 0.09907120743034056
+          },
+          "hand_left": {
+            "detection_rate": 0.7514450867052023,
+            "position_mean_cm": 17.97142791748047,
+            "position_median_cm": 17.05605697631836,
+            "position_p90_cm": 27.860990524291992,
+            "false_positive_rate": 0.24444444444444444
+          },
+          "hand_right": {
+            "detection_rate": 0.785377358490566,
+            "position_mean_cm": 20.811376571655273,
+            "position_median_cm": 20.72982406616211,
+            "position_p90_cm": 32.49986267089844,
+            "false_positive_rate": 0.3092105263157895
+          }
+        },
+        "orientation": {
+          "mean_deg": 59.999566462069396,
+          "median_deg": 50.62359709400549,
+          "front_mean_deg": 54.61576847316033,
+          "back_mean_deg": 129.0000794627815,
+          "confident_mean_deg": 59.999566462069396,
+          "rotation_confidence_mae": 0.08961781859397888
+        }
+      }
+    },
+    {
+      "epoch": 4,
+      "seconds": 11.84,
+      "lr": 0.0018727241335952168,
+      "train": {
+        "heat": 0.8732,
+        "offset": 0.2152,
+        "depth": 0.1007,
+        "orient_deg": 47.0767,
+        "rot_conf": 0.191,
+        "loss": 3.143
+      },
+      "val_score": 45.3459,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9542097488921714,
+            "position_mean_cm": 10.654393196105957,
+            "position_median_cm": 7.319011688232422,
+            "position_p90_cm": 22.330421447753906,
+            "false_positive_rate": 0.14551083591331268
+          },
+          "hand_left": {
+            "detection_rate": 0.7236994219653179,
+            "position_mean_cm": 13.018592834472656,
+            "position_median_cm": 11.073976516723633,
+            "position_p90_cm": 24.005943298339844,
+            "false_positive_rate": 0.25925925925925924
+          },
+          "hand_right": {
+            "detection_rate": 0.7240566037735849,
+            "position_mean_cm": 15.816571235656738,
+            "position_median_cm": 15.362600326538086,
+            "position_p90_cm": 25.337326049804688,
+            "false_positive_rate": 0.27631578947368424
+          }
+        },
+        "orientation": {
+          "mean_deg": 57.31935974827622,
+          "median_deg": 50.380129936621024,
+          "front_mean_deg": 52.404780315518614,
+          "back_mean_deg": 120.30621451912886,
+          "confident_mean_deg": 57.31935974827622,
+          "rotation_confidence_mae": 0.08259778469800949
+        }
+      }
+    },
+    {
+      "epoch": 5,
+      "seconds": 11.79,
+      "lr": 0.0018036856732766733,
+      "train": {
+        "heat": 0.8298,
+        "offset": 0.2087,
+        "depth": 0.0897,
+        "orient_deg": 45.2654,
+        "rot_conf": 0.1911,
+        "loss": 3.0125
+      },
+      "val_score": 45.5909,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9601181683899557,
+            "position_mean_cm": 13.289506912231445,
+            "position_median_cm": 14.68560791015625,
+            "position_p90_cm": 22.98383331298828,
+            "false_positive_rate": 0.13622291021671826
+          },
+          "hand_left": {
+            "detection_rate": 0.7248554913294798,
+            "position_mean_cm": 11.441567420959473,
+            "position_median_cm": 9.637160301208496,
+            "position_p90_cm": 22.18307876586914,
+            "false_positive_rate": 0.2
+          },
+          "hand_right": {
+            "detection_rate": 0.722877358490566,
+            "position_mean_cm": 15.77700424194336,
+            "position_median_cm": 15.497162818908691,
+            "position_p90_cm": 26.93723487854004,
+            "false_positive_rate": 0.2631578947368421
+          }
+        },
+        "orientation": {
+          "mean_deg": 57.666016198948086,
+          "median_deg": 50.70130717180662,
+          "front_mean_deg": 52.33343491913444,
+          "back_mean_deg": 126.01011913206975,
+          "confident_mean_deg": 57.666016198948086,
+          "rotation_confidence_mae": 0.09349391609430313
+        }
+      }
+    },
+    {
+      "epoch": 6,
+      "seconds": 11.64,
+      "lr": 0.0017217514421272201,
+      "train": {
+        "heat": 0.8065,
+        "offset": 0.2013,
+        "depth": 0.097,
+        "orient_deg": 43.3859,
+        "rot_conf": 0.1905,
+        "loss": 2.9158
+      },
+      "val_score": 45.6293,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9807976366322009,
+            "position_mean_cm": 12.829099655151367,
+            "position_median_cm": 13.918855667114258,
+            "position_p90_cm": 22.350584030151367,
+            "false_positive_rate": 0.22910216718266255
+          },
+          "hand_left": {
+            "detection_rate": 0.8242774566473988,
+            "position_mean_cm": 14.809979438781738,
+            "position_median_cm": 14.336459159851074,
+            "position_p90_cm": 25.839818954467773,
+            "false_positive_rate": 0.2740740740740741
+          },
+          "hand_right": {
+            "detection_rate": 0.7841981132075472,
+            "position_mean_cm": 16.932466506958008,
+            "position_median_cm": 17.169116973876953,
+            "position_p90_cm": 27.260398864746094,
+            "false_positive_rate": 0.28289473684210525
+          }
+        },
+        "orientation": {
+          "mean_deg": 58.290703092617406,
+          "median_deg": 48.97002434719537,
+          "front_mean_deg": 53.32966328613477,
+          "back_mean_deg": 121.8730091838644,
+          "confident_mean_deg": 58.290703092617406,
+          "rotation_confidence_mae": 0.09534499794244766
+        }
+      }
+    },
+    {
+      "epoch": 7,
+      "seconds": 11.58,
+      "lr": 0.0016283233575582847,
+      "train": {
+        "heat": 0.7764,
+        "offset": 0.1963,
+        "depth": 0.0869,
+        "orient_deg": 42.7455,
+        "rot_conf": 0.1893,
+        "loss": 2.8427
+      },
+      "val_score": 46.9939,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9601181683899557,
+            "position_mean_cm": 15.226816177368164,
+            "position_median_cm": 17.617046356201172,
+            "position_p90_cm": 22.50543212890625,
+            "false_positive_rate": 0.11455108359133127
+          },
+          "hand_left": {
+            "detection_rate": 0.8127167630057803,
+            "position_mean_cm": 16.33695411682129,
+            "position_median_cm": 16.421157836914062,
+            "position_p90_cm": 26.924766540527344,
+            "false_positive_rate": 0.23703703703703705
+          },
+          "hand_right": {
+            "detection_rate": 0.7747641509433962,
+            "position_mean_cm": 18.597612380981445,
+            "position_median_cm": 18.45013999938965,
+            "position_p90_cm": 28.78615379333496,
+            "false_positive_rate": 0.3092105263157895
+          }
+        },
+        "orientation": {
+          "mean_deg": 56.58861385967066,
+          "median_deg": 49.61797390440824,
+          "front_mean_deg": 51.49889662654718,
+          "back_mean_deg": 121.82009186786546,
+          "confident_mean_deg": 56.58861385967066,
+          "rotation_confidence_mae": 0.0895347073674202
+        }
+      }
+    },
+    {
+      "epoch": 8,
+      "seconds": 11.58,
+      "lr": 0.001525,
+      "train": {
+        "heat": 0.7616,
+        "offset": 0.1901,
+        "depth": 0.0898,
+        "orient_deg": 42.2292,
+        "rot_conf": 0.19,
+        "loss": 2.8006
+      },
+      "val_score": 44.1982,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9719350073855244,
+            "position_mean_cm": 13.193074226379395,
+            "position_median_cm": 13.702163696289062,
+            "position_p90_cm": 22.073070526123047,
+            "false_positive_rate": 0.15479876160990713
+          },
+          "hand_left": {
+            "detection_rate": 0.8416184971098266,
+            "position_mean_cm": 14.109192848205566,
+            "position_median_cm": 13.5641508102417,
+            "position_p90_cm": 24.469482421875,
+            "false_positive_rate": 0.2814814814814815
+          },
+          "hand_right": {
+            "detection_rate": 0.8030660377358491,
+            "position_mean_cm": 16.78386688232422,
+            "position_median_cm": 16.631988525390625,
+            "position_p90_cm": 26.813095092773438,
+            "false_positive_rate": 0.32894736842105265
+          }
+        },
+        "orientation": {
+          "mean_deg": 56.21152414942357,
+          "median_deg": 46.44875510788159,
+          "front_mean_deg": 51.33798085234625,
+          "back_mean_deg": 118.67244640584316,
+          "confident_mean_deg": 56.21152414942357,
+          "rotation_confidence_mae": 0.09078849852085114
+        }
+      }
+    },
+    {
+      "epoch": 9,
+      "seconds": 11.58,
+      "lr": 0.0014135492607468354,
+      "train": {
+        "heat": 0.7424,
+        "offset": 0.1872,
+        "depth": 0.0881,
+        "orient_deg": 41.2079,
+        "rot_conf": 0.1885,
+        "loss": 2.7376
+      },
+      "val_score": 42.2167,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9763663220088626,
+            "position_mean_cm": 11.036727905273438,
+            "position_median_cm": 8.975996971130371,
+            "position_p90_cm": 21.993406295776367,
+            "false_positive_rate": 0.14551083591331268
+          },
+          "hand_left": {
+            "detection_rate": 0.8855491329479769,
+            "position_mean_cm": 13.81900691986084,
+            "position_median_cm": 13.301872253417969,
+            "position_p90_cm": 23.263347625732422,
+            "false_positive_rate": 0.32592592592592595
+          },
+          "hand_right": {
+            "detection_rate": 0.7570754716981132,
+            "position_mean_cm": 15.267167091369629,
+            "position_median_cm": 15.700952529907227,
+            "position_p90_cm": 24.3676700592041,
+            "false_positive_rate": 0.2894736842105263
+          }
+        },
+        "orientation": {
+          "mean_deg": 54.87586122410605,
+          "median_deg": 47.0776490799488,
+          "front_mean_deg": 50.064606593007674,
+          "back_mean_deg": 116.53847159818312,
+          "confident_mean_deg": 54.87586122410605,
+          "rotation_confidence_mae": 0.09755398333072662
+        }
+      }
+    },
+    {
+      "epoch": 10,
+      "seconds": 11.75,
+      "lr": 0.0012958780928473948,
+      "train": {
+        "heat": 0.7287,
+        "offset": 0.1854,
+        "depth": 0.084,
+        "orient_deg": 40.722,
+        "rot_conf": 0.1889,
+        "loss": 2.6994
+      },
+      "val_score": 40.1707,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.983751846381093,
+            "position_mean_cm": 10.901235580444336,
+            "position_median_cm": 9.205659866333008,
+            "position_p90_cm": 21.806915283203125,
+            "false_positive_rate": 0.1609907120743034
+          },
+          "hand_left": {
+            "detection_rate": 0.8682080924855491,
+            "position_mean_cm": 12.986061096191406,
+            "position_median_cm": 12.358867645263672,
+            "position_p90_cm": 23.021408081054688,
+            "false_positive_rate": 0.3037037037037037
+          },
+          "hand_right": {
+            "detection_rate": 0.8643867924528302,
+            "position_mean_cm": 15.255613327026367,
+            "position_median_cm": 15.837411880493164,
+            "position_p90_cm": 25.071731567382812,
+            "false_positive_rate": 0.34210526315789475
+          }
+        },
+        "orientation": {
+          "mean_deg": 53.4887336726956,
+          "median_deg": 45.83755319999776,
+          "front_mean_deg": 48.57307709174443,
+          "back_mean_deg": 116.4893935265188,
+          "confident_mean_deg": 53.4887336726956,
+          "rotation_confidence_mae": 0.09599807858467102
+        }
+      }
+    },
+    {
+      "epoch": 11,
+      "seconds": 11.68,
+      "lr": 0.0011739998826090492,
+      "train": {
+        "heat": 0.7161,
+        "offset": 0.1802,
+        "depth": 0.0806,
+        "orient_deg": 40.0126,
+        "rot_conf": 0.1867,
+        "loss": 2.6471
+      },
+      "val_score": 40.7955,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9748892171344166,
+            "position_mean_cm": 12.233814239501953,
+            "position_median_cm": 12.973796844482422,
+            "position_p90_cm": 22.11733055114746,
+            "false_positive_rate": 0.1609907120743034
+          },
+          "hand_left": {
+            "detection_rate": 0.8901734104046243,
+            "position_mean_cm": 13.353842735290527,
+            "position_median_cm": 11.977056503295898,
+            "position_p90_cm": 23.330997467041016,
+            "false_positive_rate": 0.31851851851851853
+          },
+          "hand_right": {
+            "detection_rate": 0.8514150943396226,
+            "position_mean_cm": 13.687843322753906,
+            "position_median_cm": 12.8931884765625,
+            "position_p90_cm": 23.505123138427734,
+            "false_positive_rate": 0.3026315789473684
+          }
+        },
+        "orientation": {
+          "mean_deg": 54.19112035401876,
+          "median_deg": 44.954751270835445,
+          "front_mean_deg": 49.73697936187914,
+          "back_mean_deg": 111.2768457226653,
+          "confident_mean_deg": 54.19112035401876,
+          "rotation_confidence_mae": 0.0899231880903244
+        }
+      }
+    },
+    {
+      "epoch": 12,
+      "seconds": 11.65,
+      "lr": 0.00105,
+      "train": {
+        "heat": 0.7004,
+        "offset": 0.1762,
+        "depth": 0.0779,
+        "orient_deg": 38.919,
+        "rot_conf": 0.1842,
+        "loss": 2.5813
+      },
+      "val_score": 42.2272,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9704579025110783,
+            "position_mean_cm": 13.275793075561523,
+            "position_median_cm": 15.901860237121582,
+            "position_p90_cm": 22.31557846069336,
+            "false_positive_rate": 0.10526315789473684
+          },
+          "hand_left": {
+            "detection_rate": 0.8566473988439306,
+            "position_mean_cm": 14.809649467468262,
+            "position_median_cm": 14.05057430267334,
+            "position_p90_cm": 24.78461456298828,
+            "false_positive_rate": 0.2740740740740741
+          },
+          "hand_right": {
+            "detection_rate": 0.8514150943396226,
+            "position_mean_cm": 15.9503173828125,
+            "position_median_cm": 16.119873046875,
+            "position_p90_cm": 25.15039825439453,
+            "false_positive_rate": 0.34868421052631576
+          }
+        },
+        "orientation": {
+          "mean_deg": 53.444665814415266,
+          "median_deg": 46.07411582256081,
+          "front_mean_deg": 48.66758983531165,
+          "back_mean_deg": 114.66923142415146,
+          "confident_mean_deg": 53.444665814415266,
+          "rotation_confidence_mae": 0.09112592786550522
+        }
+      }
+    },
+    {
+      "epoch": 13,
+      "seconds": 11.57,
+      "lr": 0.000926000117390951,
+      "train": {
+        "heat": 0.6905,
+        "offset": 0.1758,
+        "depth": 0.0764,
+        "orient_deg": 38.3123,
+        "rot_conf": 0.186,
+        "loss": 2.5489
+      },
+      "val_score": 42.7809,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9748892171344166,
+            "position_mean_cm": 15.367770195007324,
+            "position_median_cm": 17.602041244506836,
+            "position_p90_cm": 22.430877685546875,
+            "false_positive_rate": 0.14860681114551083
+          },
+          "hand_left": {
+            "detection_rate": 0.9017341040462428,
+            "position_mean_cm": 13.902849197387695,
+            "position_median_cm": 13.288463592529297,
+            "position_p90_cm": 24.738950729370117,
+            "false_positive_rate": 0.3037037037037037
+          },
+          "hand_right": {
+            "detection_rate": 0.8702830188679245,
+            "position_mean_cm": 17.03786849975586,
+            "position_median_cm": 17.250534057617188,
+            "position_p90_cm": 26.24086570739746,
+            "false_positive_rate": 0.3092105263157895
+          }
+        },
+        "orientation": {
+          "mean_deg": 54.21067329304117,
+          "median_deg": 45.57062728391685,
+          "front_mean_deg": 49.627505928877575,
+          "back_mean_deg": 112.95004277660725,
+          "confident_mean_deg": 54.21067329304117,
+          "rotation_confidence_mae": 0.08858152478933334
+        }
+      }
+    },
+    {
+      "epoch": 14,
+      "seconds": 11.63,
+      "lr": 0.0008041219071526054,
+      "train": {
+        "heat": 0.6841,
+        "offset": 0.1732,
+        "depth": 0.0751,
+        "orient_deg": 37.9021,
+        "rot_conf": 0.1851,
+        "loss": 2.5212
+      },
+      "val_score": 40.7661,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9778434268833087,
+            "position_mean_cm": 12.691970825195312,
+            "position_median_cm": 14.51814079284668,
+            "position_p90_cm": 22.31049346923828,
+            "false_positive_rate": 0.14241486068111456
+          },
+          "hand_left": {
+            "detection_rate": 0.8404624277456647,
+            "position_mean_cm": 11.648776054382324,
+            "position_median_cm": 10.03274154663086,
+            "position_p90_cm": 21.787891387939453,
+            "false_positive_rate": 0.24444444444444444
+          },
+          "hand_right": {
+            "detection_rate": 0.8525943396226415,
+            "position_mean_cm": 15.428092002868652,
+            "position_median_cm": 16.309715270996094,
+            "position_p90_cm": 25.344188690185547,
+            "false_positive_rate": 0.34868421052631576
+          }
+        },
+        "orientation": {
+          "mean_deg": 53.100540131113426,
+          "median_deg": 45.162589300278995,
+          "front_mean_deg": 48.43757197427311,
+          "back_mean_deg": 112.86266263102596,
+          "confident_mean_deg": 53.100540131113426,
+          "rotation_confidence_mae": 0.08081105351448059
+        }
+      }
+    },
+    {
+      "epoch": 15,
+      "seconds": 11.59,
+      "lr": 0.000686450739253165,
+      "train": {
+        "heat": 0.6712,
+        "offset": 0.1699,
+        "depth": 0.07,
+        "orient_deg": 36.971,
+        "rot_conf": 0.1836,
+        "loss": 2.4632
+      },
+      "val_score": 40.4995,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9778434268833087,
+            "position_mean_cm": 12.765837669372559,
+            "position_median_cm": 14.091180801391602,
+            "position_p90_cm": 21.824575424194336,
+            "false_positive_rate": 0.12693498452012383
+          },
+          "hand_left": {
+            "detection_rate": 0.9075144508670521,
+            "position_mean_cm": 15.078402519226074,
+            "position_median_cm": 14.208613395690918,
+            "position_p90_cm": 26.865211486816406,
+            "false_positive_rate": 0.3333333333333333
+          },
+          "hand_right": {
+            "detection_rate": 0.8490566037735849,
+            "position_mean_cm": 14.959344863891602,
+            "position_median_cm": 14.795221328735352,
+            "position_p90_cm": 24.473604202270508,
+            "false_positive_rate": 0.34868421052631576
+          }
+        },
+        "orientation": {
+          "mean_deg": 51.615809513250774,
+          "median_deg": 43.433247531512215,
+          "front_mean_deg": 47.151559018177686,
+          "back_mean_deg": 108.831101572555,
+          "confident_mean_deg": 51.615809513250774,
+          "rotation_confidence_mae": 0.0810418426990509
+        }
+      }
+    },
+    {
+      "epoch": 16,
+      "seconds": 11.65,
+      "lr": 0.0005750000000000002,
+      "train": {
+        "heat": 0.6669,
+        "offset": 0.1682,
+        "depth": 0.0715,
+        "orient_deg": 36.5332,
+        "rot_conf": 0.184,
+        "loss": 2.4419
+      },
+      "val_score": 38.813,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9778434268833087,
+            "position_mean_cm": 11.956073760986328,
+            "position_median_cm": 13.0079345703125,
+            "position_p90_cm": 21.496240615844727,
+            "false_positive_rate": 0.13003095975232198
+          },
+          "hand_left": {
+            "detection_rate": 0.8901734104046243,
+            "position_mean_cm": 12.314918518066406,
+            "position_median_cm": 10.060362815856934,
+            "position_p90_cm": 22.490474700927734,
+            "false_positive_rate": 0.2814814814814815
+          },
+          "hand_right": {
+            "detection_rate": 0.8761792452830188,
+            "position_mean_cm": 14.121438026428223,
+            "position_median_cm": 14.374383926391602,
+            "position_p90_cm": 24.19021987915039,
+            "false_positive_rate": 0.375
+          }
+        },
+        "orientation": {
+          "mean_deg": 51.39343723678041,
+          "median_deg": 43.430779665774054,
+          "front_mean_deg": 46.914927832819856,
+          "back_mean_deg": 108.79147612835652,
+          "confident_mean_deg": 51.39343723678041,
+          "rotation_confidence_mae": 0.0858704149723053
+        }
+      }
+    },
+    {
+      "epoch": 17,
+      "seconds": 11.61,
+      "lr": 0.00047167664244171536,
+      "train": {
+        "heat": 0.6561,
+        "offset": 0.1643,
+        "depth": 0.0682,
+        "orient_deg": 35.7295,
+        "rot_conf": 0.1831,
+        "loss": 2.3917
+      },
+      "val_score": 38.62,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9867060561299852,
+            "position_mean_cm": 8.850914001464844,
+            "position_median_cm": 5.359638214111328,
+            "position_p90_cm": 21.05898094177246,
+            "false_positive_rate": 0.13003095975232198
+          },
+          "hand_left": {
+            "detection_rate": 0.8797687861271676,
+            "position_mean_cm": 12.113140106201172,
+            "position_median_cm": 10.245620727539062,
+            "position_p90_cm": 22.504230499267578,
+            "false_positive_rate": 0.2814814814814815
+          },
+          "hand_right": {
+            "detection_rate": 0.8419811320754716,
+            "position_mean_cm": 14.697409629821777,
+            "position_median_cm": 14.711349487304688,
+            "position_p90_cm": 24.601171493530273,
+            "false_positive_rate": 0.3223684210526316
+          }
+        },
+        "orientation": {
+          "mean_deg": 52.24965081737314,
+          "median_deg": 43.70110398019438,
+          "front_mean_deg": 47.634835183219636,
+          "back_mean_deg": 111.3946348632588,
+          "confident_mean_deg": 52.24965081737314,
+          "rotation_confidence_mae": 0.085176482796669
+        }
+      }
+    },
+    {
+      "epoch": 18,
+      "seconds": 11.66,
+      "lr": 0.0003782485578727799,
+      "train": {
+        "heat": 0.6501,
+        "offset": 0.1649,
+        "depth": 0.0654,
+        "orient_deg": 34.9476,
+        "rot_conf": 0.1814,
+        "loss": 2.3558
+      },
+      "val_score": 40.3477,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9793205317577548,
+            "position_mean_cm": 12.892948150634766,
+            "position_median_cm": 14.100090026855469,
+            "position_p90_cm": 22.24919891357422,
+            "false_positive_rate": 0.13003095975232198
+          },
+          "hand_left": {
+            "detection_rate": 0.8416184971098266,
+            "position_mean_cm": 12.586329460144043,
+            "position_median_cm": 11.678688049316406,
+            "position_p90_cm": 22.58352279663086,
+            "false_positive_rate": 0.23703703703703705
+          },
+          "hand_right": {
+            "detection_rate": 0.8360849056603774,
+            "position_mean_cm": 14.625234603881836,
+            "position_median_cm": 15.328970909118652,
+            "position_p90_cm": 24.158180236816406,
+            "false_positive_rate": 0.3026315789473684
+          }
+        },
+        "orientation": {
+          "mean_deg": 51.647583997143826,
+          "median_deg": 42.04378945805495,
+          "front_mean_deg": 47.09956860877364,
+          "back_mean_deg": 109.93643428074532,
+          "confident_mean_deg": 51.647583997143826,
+          "rotation_confidence_mae": 0.08470611274242401
+        }
+      }
+    },
+    {
+      "epoch": 19,
+      "seconds": 11.64,
+      "lr": 0.0002963143267233267,
+      "train": {
+        "heat": 0.6462,
+        "offset": 0.1616,
+        "depth": 0.0631,
+        "orient_deg": 34.4509,
+        "rot_conf": 0.1795,
+        "loss": 2.3247
+      },
+      "val_score": 41.1009,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9807976366322009,
+            "position_mean_cm": 14.136358261108398,
+            "position_median_cm": 16.40152359008789,
+            "position_p90_cm": 22.12206268310547,
+            "false_positive_rate": 0.13622291021671826
+          },
+          "hand_left": {
+            "detection_rate": 0.8832369942196532,
+            "position_mean_cm": 13.733149528503418,
+            "position_median_cm": 13.817440032958984,
+            "position_p90_cm": 23.260639190673828,
+            "false_positive_rate": 0.28888888888888886
+          },
+          "hand_right": {
+            "detection_rate": 0.8584905660377359,
+            "position_mean_cm": 16.02356719970703,
+            "position_median_cm": 16.673141479492188,
+            "position_p90_cm": 26.170795440673828,
+            "false_positive_rate": 0.29605263157894735
+          }
+        },
+        "orientation": {
+          "mean_deg": 51.9884318668131,
+          "median_deg": 43.331089570060655,
+          "front_mean_deg": 47.39026386687484,
+          "back_mean_deg": 110.920054396634,
+          "confident_mean_deg": 51.9884318668131,
+          "rotation_confidence_mae": 0.08992806822061539
+        }
+      }
+    },
+    {
+      "epoch": 20,
+      "seconds": 11.7,
+      "lr": 0.00022727586640478324,
+      "train": {
+        "heat": 0.6386,
+        "offset": 0.1625,
+        "depth": 0.0599,
+        "orient_deg": 34.2677,
+        "rot_conf": 0.1808,
+        "loss": 2.3101
+      },
+      "val_score": 39.7351,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9793205317577548,
+            "position_mean_cm": 11.669341087341309,
+            "position_median_cm": 12.160051345825195,
+            "position_p90_cm": 22.049516677856445,
+            "false_positive_rate": 0.12074303405572756
+          },
+          "hand_left": {
+            "detection_rate": 0.8820809248554913,
+            "position_mean_cm": 12.424126625061035,
+            "position_median_cm": 10.805919647216797,
+            "position_p90_cm": 23.2330265045166,
+            "false_positive_rate": 0.3037037037037037
+          },
+          "hand_right": {
+            "detection_rate": 0.8584905660377359,
+            "position_mean_cm": 15.475064277648926,
+            "position_median_cm": 16.06070327758789,
+            "position_p90_cm": 25.15806007385254,
+            "false_positive_rate": 0.34868421052631576
+          }
+        },
+        "orientation": {
+          "mean_deg": 52.10502206139384,
+          "median_deg": 41.11907079574669,
+          "front_mean_deg": 47.48902944889805,
+          "back_mean_deg": 111.26509064603387,
+          "confident_mean_deg": 52.10502206139384,
+          "rotation_confidence_mae": 0.0885225459933281
+        }
+      }
+    },
+    {
+      "epoch": 21,
+      "seconds": 11.78,
+      "lr": 0.0001723144441142776,
+      "train": {
+        "heat": 0.6333,
+        "offset": 0.1596,
+        "depth": 0.0564,
+        "orient_deg": 33.3894,
+        "rot_conf": 0.1794,
+        "loss": 2.2642
+      },
+      "val_score": 38.7049,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9807976366322009,
+            "position_mean_cm": 11.265256881713867,
+            "position_median_cm": 11.068436622619629,
+            "position_p90_cm": 21.714073181152344,
+            "false_positive_rate": 0.1238390092879257
+          },
+          "hand_left": {
+            "detection_rate": 0.8982658959537573,
+            "position_mean_cm": 11.72607707977295,
+            "position_median_cm": 9.764974594116211,
+            "position_p90_cm": 21.988082885742188,
+            "false_positive_rate": 0.2962962962962963
+          },
+          "hand_right": {
+            "detection_rate": 0.8867924528301887,
+            "position_mean_cm": 14.163463592529297,
+            "position_median_cm": 14.192380905151367,
+            "position_p90_cm": 24.079755783081055,
+            "false_positive_rate": 0.3355263157894737
+          }
+        },
+        "orientation": {
+          "mean_deg": 52.32688805965135,
+          "median_deg": 42.213778517422085,
+          "front_mean_deg": 47.95713792507389,
+          "back_mean_deg": 108.33103264158294,
+          "confident_mean_deg": 52.32688805965135,
+          "rotation_confidence_mae": 0.08713505417108536
+        }
+      }
+    },
+    {
+      "epoch": 22,
+      "seconds": 11.72,
+      "lr": 0.0001323704650253852,
+      "train": {
+        "heat": 0.6316,
+        "offset": 0.1589,
+        "depth": 0.0582,
+        "orient_deg": 33.2362,
+        "rot_conf": 0.1807,
+        "loss": 2.2581
+      },
+      "val_score": 37.7653,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9807976366322009,
+            "position_mean_cm": 10.579678535461426,
+            "position_median_cm": 8.107051849365234,
+            "position_p90_cm": 21.665315628051758,
+            "false_positive_rate": 0.11764705882352941
+          },
+          "hand_left": {
+            "detection_rate": 0.8878612716763006,
+            "position_mean_cm": 11.96655559539795,
+            "position_median_cm": 10.226703643798828,
+            "position_p90_cm": 22.186311721801758,
+            "false_positive_rate": 0.2962962962962963
+          },
+          "hand_right": {
+            "detection_rate": 0.8867924528301887,
+            "position_mean_cm": 13.897849082946777,
+            "position_median_cm": 13.512886047363281,
+            "position_p90_cm": 24.249099731445312,
+            "false_positive_rate": 0.34868421052631576
+          }
+        },
+        "orientation": {
+          "mean_deg": 50.70202489298462,
+          "median_deg": 41.10007042511172,
+          "front_mean_deg": 46.34365346866301,
+          "back_mean_deg": 106.56033620877989,
+          "confident_mean_deg": 50.70202489298462,
+          "rotation_confidence_mae": 0.08392602205276489
+        }
+      }
+    },
+    {
+      "epoch": 23,
+      "seconds": 11.66,
+      "lr": 0.00010812738169488013,
+      "train": {
+        "heat": 0.6265,
+        "offset": 0.1593,
+        "depth": 0.0545,
+        "orient_deg": 32.8747,
+        "rot_conf": 0.1772,
+        "loss": 2.2358
+      },
+      "val_score": 38.2618,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9807976366322009,
+            "position_mean_cm": 11.087910652160645,
+            "position_median_cm": 9.754816055297852,
+            "position_p90_cm": 21.644330978393555,
+            "false_positive_rate": 0.13003095975232198
+          },
+          "hand_left": {
+            "detection_rate": 0.8936416184971099,
+            "position_mean_cm": 12.154494285583496,
+            "position_median_cm": 10.373906135559082,
+            "position_p90_cm": 22.15692138671875,
+            "false_positive_rate": 0.2962962962962963
+          },
+          "hand_right": {
+            "detection_rate": 0.8926886792452831,
+            "position_mean_cm": 14.111038208007812,
+            "position_median_cm": 14.234156608581543,
+            "position_p90_cm": 23.730789184570312,
+            "false_positive_rate": 0.32894736842105265
+          }
+        },
+        "orientation": {
+          "mean_deg": 51.2819705316582,
+          "median_deg": 41.688555106060925,
+          "front_mean_deg": 46.9638530660499,
+          "back_mean_deg": 106.62437396843401,
+          "confident_mean_deg": 51.2819705316582,
+          "rotation_confidence_mae": 0.0838574692606926
+        }
+      }
+    },
+    {
+      "epoch": 24,
+      "seconds": 11.71,
+      "lr": 0.0001,
+      "train": {
+        "heat": 0.624,
+        "offset": 0.1581,
+        "depth": 0.0566,
+        "orient_deg": 32.6591,
+        "rot_conf": 0.1771,
+        "loss": 2.2253
+      },
+      "val_score": 38.2765,
+      "val": {
+        "anchors": {
+          "head": {
+            "detection_rate": 0.9778434268833087,
+            "position_mean_cm": 11.685590744018555,
+            "position_median_cm": 12.289740562438965,
+            "position_p90_cm": 21.85894012451172,
+            "false_positive_rate": 0.12693498452012383
+          },
+          "hand_left": {
+            "detection_rate": 0.8971098265895954,
+            "position_mean_cm": 11.884430885314941,
+            "position_median_cm": 10.220659255981445,
+            "position_p90_cm": 22.03243637084961,
+            "false_positive_rate": 0.28888888888888886
+          },
+          "hand_right": {
+            "detection_rate": 0.8844339622641509,
+            "position_mean_cm": 13.936041831970215,
+            "position_median_cm": 13.976495742797852,
+            "position_p90_cm": 24.07202911376953,
+            "false_positive_rate": 0.3026315789473684
+          }
+        },
+        "orientation": {
+          "mean_deg": 51.09994456229638,
+          "median_deg": 42.60221475060836,
+          "front_mean_deg": 46.736798276642524,
+          "back_mean_deg": 107.01945206006434,
+          "confident_mean_deg": 51.09994456229638,
+          "rotation_confidence_mae": 0.08287815004587173
+        }
+      }
+    }
+  ],
+  "notes": "Metrics are measured on procedurally rendered depth-only frames (synthetic sphere-person), not on real Kinect recordings."
+}

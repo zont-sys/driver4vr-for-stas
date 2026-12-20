@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kinect-vr-tracking"
+version = "0.1.0"
+description = "Cross-platform pose prediction core for Kinect-to-VR tracking"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+cuda = ["cupy-cuda13x>=14"]
+
+[project.scripts]
+kinect-vr = "kinect_vr.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["kinect_vr*"]
