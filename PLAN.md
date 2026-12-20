@@ -117,7 +117,7 @@
    - When hands cross, overlap, or become occluded, preserve track identity using prediction and association gates.
    - When identity is genuinely ambiguous, mark it uncertain/lost rather than silently swapping left and right.
 
-5. [x] **Filter jitter and handle missing frames/occlusion — temporal baseline implemented.** The One Euro tracker smooths positions, bounds short-term prediction, decays confidence, rejects large jumps, and transitions through observed/predicted/lost. Synthetic tests added. [ ] Tune filter constants against recorded Kinect movement, measure jitter/lag, and add controlled reacquisition tests on real sequences.
+5. [x] **Filter jitter and handle missing frames/occlusion — temporal baseline implemented.** The One Euro tracker smooths positions, bounds short-term prediction, decays confidence, rejects large jumps, transitions through observed/predicted/lost, and limits the first movement when reacquiring after a short lost interval. Hand IDs are retained for a bounded reacquisition window; ambiguous identity is flagged. Synthetic tests added. [ ] Tune filter constants against recorded Kinect movement and measure jitter/lag on real sequences.
    - Add timestamp-aware filtering (evaluate One Euro and Kalman-style filters) with configurable parameters and velocity limits.
    - Adapt smoothing to movement speed: suppress sensor jitter while keeping fast hand motion responsive.
    - Maintain bounded short-term prediction during brief missing detections, decay confidence with elapsed time, and transition explicitly through observed/predicted/lost states.
