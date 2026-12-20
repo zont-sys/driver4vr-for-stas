@@ -69,8 +69,22 @@ struct ReportStats {
     std::size_t head_available{};
     std::size_t two_hands{};
     std::size_t head_profile{};
+    std::size_t upper_body_frames{};
+    std::size_t anatomical_side_frames{};
+    std::size_t total_tracked_joints{};
+    std::size_t total_inferred_joints{};
+    double onlykinect_ms_total{};
     std::vector<std::string> person_lost_frames;
 };
+
+void write_joint_columns(std::ostream& output, const driver4vr::TrackedJoint& joint) {
+    const auto& point = joint.point;
+    output << ',' << driver4vr::to_string(point.state)
+           << ',' << point.position_m.x
+           << ',' << point.position_m.y
+           << ',' << point.position_m.z
+           << ',' << point.position_confidence;
+}
 
 void write_hand_columns(std::ostream& output,
                         const std::vector<driver4vr::AnchorCandidate>& hands,
@@ -111,7 +125,22 @@ ReportStats export_full_report(
            "head_z_m,head_confidence,head_profile_used,head_profile_stage,"
            "hand_candidates,hand0_x_px,hand0_y_px,hand0_x_m,hand0_y_m,hand0_z_m,"
            "hand0_confidence,hand1_x_px,hand1_y_px,hand1_x_m,hand1_y_m,hand1_z_m,"
-           "hand1_confidence\n";
+           "hand1_confidence,upper_skeleton_valid,upstream_person_id,tracked_joints,"
+           "inferred_joints,mean_joint_confidence,onlykinect_quality,onlykinect_ms,"
+           "spine_base_state,spine_base_x,spine_base_y,spine_base_z,spine_base_confidence,"
+           "spine_mid_state,spine_mid_x,spine_mid_y,spine_mid_z,spine_mid_confidence,"
+           "spine_shoulder_state,spine_shoulder_x,spine_shoulder_y,spine_shoulder_z,spine_shoulder_confidence,"
+           "neck_state,neck_x,neck_y,neck_z,neck_confidence,"
+           "left_shoulder_state,left_shoulder_x,left_shoulder_y,left_shoulder_z,left_shoulder_confidence,"
+           "left_elbow_state,left_elbow_x,left_elbow_y,left_elbow_z,left_elbow_confidence,"
+           "left_wrist_state,left_wrist_x,left_wrist_y,left_wrist_z,left_wrist_confidence,"
+           "left_hand_state,left_hand_x,left_hand_y,left_hand_z,left_hand_confidence,"
+           "left_hand_tip_state,left_hand_tip_x,left_hand_tip_y,left_hand_tip_z,left_hand_tip_confidence,"
+           "right_shoulder_state,right_shoulder_x,right_shoulder_y,right_shoulder_z,right_shoulder_confidence,"
+           "right_elbow_state,right_elbow_x,right_elbow_y,right_elbow_z,right_elbow_confidence,"
+           "right_wrist_state,right_wrist_x,right_wrist_y,right_wrist_z,right_wrist_confidence,"
+           "right_hand_state,right_hand_x,right_hand_y,right_hand_z,right_hand_confidence,"
+           "right_hand_tip_state,right_hand_tip_x,right_hand_tip_y,right_hand_tip_z,right_hand_tip_confidence\n";
     csv << std::fixed << std::setprecision(4);
 
     ReportStats stats;
@@ -147,6 +176,17 @@ ReportStats export_full_report(
         if (result.head_profile_used) {
             ++stats.head_profile;
         }
+        if (result.upper_body.valid) {
+            ++stats.upper_body_frames;
+            stats.total_tracked_joints += static_cast<std::size_t>(
+                std::max(0, result.upper_body.tracked_joints));
+            stats.total_inferred_joints += static_cast<std::size_t>(
+                std::max(0, result.upper_body.inferred_joints));
+        }
+        if (result.upper_body.anatomical_sides_valid) {
+            ++stats.anatomical_side_frames;
+        }
+        stats.onlykinect_ms_total += result.onlykinect_average_frame_ms;
 
         csv << stats.frames << ',' << filename << ',';
         if (metadata) {
@@ -183,6 +223,27 @@ ReportStats export_full_report(
             << ',' << result.hand_candidates.size();
         write_hand_columns(csv, result.hand_candidates, 0);
         write_hand_columns(csv, result.hand_candidates, 1);
+        csv << ',' << (result.upper_body.valid ? "true" : "false")
+            << ',' << result.upper_body.upstream_person_id
+            << ',' << result.upper_body.tracked_joints
+            << ',' << result.upper_body.inferred_joints
+            << ',' << result.upper_body.mean_confidence
+            << ',' << result.onlykinect_quality_level
+            << ',' << result.onlykinect_average_frame_ms;
+        write_joint_columns(csv, result.upper_body.spine_base);
+        write_joint_columns(csv, result.upper_body.spine_mid);
+        write_joint_columns(csv, result.upper_body.spine_shoulder);
+        write_joint_columns(csv, result.upper_body.neck);
+        write_joint_columns(csv, result.upper_body.left_shoulder);
+        write_joint_columns(csv, result.upper_body.left_elbow);
+        write_joint_columns(csv, result.upper_body.left_wrist);
+        write_joint_columns(csv, result.upper_body.left_hand);
+        write_joint_columns(csv, result.upper_body.left_hand_tip);
+        write_joint_columns(csv, result.upper_body.right_shoulder);
+        write_joint_columns(csv, result.upper_body.right_elbow);
+        write_joint_columns(csv, result.upper_body.right_wrist);
+        write_joint_columns(csv, result.upper_body.right_hand);
+        write_joint_columns(csv, result.upper_body.right_hand_tip);
         csv << '\n';
 
         if (!csv) {
@@ -204,6 +265,18 @@ ReportStats export_full_report(
         100.0 * static_cast<double>(stats.two_hands) / static_cast<double>(stats.frames);
     const double profile_rate = stats.frames == 0 ? 0.0 :
         100.0 * static_cast<double>(stats.head_profile) / static_cast<double>(stats.frames);
+    const double skeleton_rate = stats.frames == 0 ? 0.0 :
+        100.0 * static_cast<double>(stats.upper_body_frames) / static_cast<double>(stats.frames);
+    const double anatomical_rate = stats.frames == 0 ? 0.0 :
+        100.0 * static_cast<double>(stats.anatomical_side_frames) / static_cast<double>(stats.frames);
+    const double mean_onlykinect_ms = stats.frames == 0 ? 0.0 :
+        stats.onlykinect_ms_total / static_cast<double>(stats.frames);
+    const double mean_tracked_joints = stats.upper_body_frames == 0 ? 0.0 :
+        static_cast<double>(stats.total_tracked_joints) /
+        static_cast<double>(stats.upper_body_frames);
+    const double mean_inferred_joints = stats.upper_body_frames == 0 ? 0.0 :
+        static_cast<double>(stats.total_inferred_joints) /
+        static_cast<double>(stats.upper_body_frames);
 
     std::ofstream summary(summary_path, std::ios::trunc);
     if (!summary) {
@@ -221,7 +294,14 @@ ReportStats export_full_report(
             << "- Frames with two hand proposals: " << stats.two_hands
             << '/' << stats.frames << " (" << hands_rate << "%)\n"
             << "- Frames using 3D head profile: " << stats.head_profile
-            << '/' << stats.frames << " (" << profile_rate << "%)\n\n"
+            << '/' << stats.frames << " (" << profile_rate << "%)\n"
+            << "- OnlyKinect upper-body skeletons valid: " << stats.upper_body_frames
+            << '/' << stats.frames << " (" << skeleton_rate << "%)\n"
+            << "- Frames with stable anatomical arm chains: " << stats.anatomical_side_frames
+            << '/' << stats.frames << " (" << anatomical_rate << "%)\n"
+            << "- Mean OnlyKinect estimator time: " << mean_onlykinect_ms << " ms/frame\n"
+            << "- Mean tracked / inferred joints when skeleton is valid: "
+            << mean_tracked_joints << " / " << mean_inferred_joints << "\n\n"
             << "## Frames where a person was not selected\n\n";
     if (stats.person_lost_frames.empty()) {
         summary << "None.\n";
@@ -235,8 +315,10 @@ ReportStats export_full_report(
             << "- head_state distinguishes observed, predicted and lost head positions.\n"
             << "- Hand columns are unordered geometric proposals H1/H2; they are not anatomical LEFT/RIGHT labels.\n"
             << "- Person size columns are populated only when floor-relative 3D geometry is valid.\n"
-            << "- Two hand proposals do not by themselves prove accurate palm-centre localization.\n\n"
-            << "Detailed data for every frame: frame-report.csv.\n";
+            << "- Two hand proposals do not by themselves prove accurate palm-centre localization.\n"
+            << "- OnlyKinect joints marked observed are depth-supported; inferred joints are estimates, not measured ground truth.\n"
+            << "- The estimator runs CPU-only with the optional CUDA path disabled.\n\n"
+            << "Detailed per-joint data for every frame: frame-report.csv.\n";
     summary.close();
     if (!summary) {
         throw std::runtime_error("Failed while writing report summary: " + summary_path.string());
