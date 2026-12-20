@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Inspect a committed Kinect recording ZIP and validate its landmark CSV.
+"""Inspect a committed Kinect recording and validate its landmark CSV.
 
-This is a diagnostic for archives that are stored in GitHub but whose contents
-are not expanded into the repository tree. It never modifies the archive.
+Landmark annotations are intentionally stored as a small sidecar file outside
+the large recording ZIP. The raw ZIP therefore does not need to be rewritten
+whenever labels are added. If no sidecar exists, this tool also supports a
+landmarks.csv embedded in the archive for backwards compatibility.
 """
 from __future__ import annotations
 
@@ -13,8 +15,7 @@ import sys
 import tempfile
 import zipfile
 from collections import Counter
-from pathlib import PurePosixPath
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 def safe_member(name: str) -> PurePosixPath:
@@ -24,27 +25,22 @@ def safe_member(name: str) -> PurePosixPath:
     return path
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
-    parser.add_argument(
-        "--validator",
-        type=Path,
-        default=Path("tools/validate_landmark_annotations.py"),
-    )
-    args = parser.parse_args()
+def run_validator(validator: Path, recording_dir: Path) -> int:
+    command = [sys.executable, str(validator.resolve()), str(recording_dir)]
+    print("Running validator:", " ".join(command), flush=True)
+    return subprocess.run(command, check=False).returncode
 
-    if not args.archive.is_file():
-        raise FileNotFoundError(args.archive)
-    with zipfile.ZipFile(args.archive) as archive:
+
+def inspect_archive(archive_path: Path) -> int:
+    with zipfile.ZipFile(archive_path) as archive:
         files = [info for info in archive.infolist() if not info.is_dir()]
         csv_infos = [
             info for info in files
             if PurePosixPath(info.filename).name.lower() == "landmarks.csv"
         ]
-        print(f"Archive: {args.archive}")
+        print(f"Archive: {archive_path}")
         print(f"Files: {len(files)}")
-        print(f"Landmark CSV files: {len(csv_infos)}")
+        print(f"Landmark CSV files in archive: {len(csv_infos)}")
         for info in csv_infos:
             print(f"  {info.filename} ({info.file_size} bytes)")
 
@@ -65,7 +61,9 @@ def main() -> int:
                 pgm_infos.append(info)
 
         with archive.open(csv_info) as stream:
-            text_stream = __import__("io").TextIOWrapper(stream, encoding="utf-8-sig", newline="")
+            text_stream = __import__("io").TextIOWrapper(
+                stream, encoding="utf-8-sig", newline=""
+            )
             reader = csv.DictReader(text_stream)
             print("CSV header:", reader.fieldnames)
             counts: Counter[str] = Counter()
@@ -102,13 +100,45 @@ def main() -> int:
                     while chunk := source.read(1024 * 1024):
                         target.write(chunk)
             print(f"Adjacent PGM frames: {len(pgm_infos)}")
-            command = [
-                sys.executable,
-                str(args.validator.resolve()),
-                str(recording_dir),
-            ]
-            print("Running validator:", " ".join(command), flush=True)
-            return subprocess.run(command, check=False).returncode
+            return run_validator(VALIDATOR_PATH, recording_dir)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path, help="recording ZIP or its expanded recording directory")
+    parser.add_argument(
+        "--validator",
+        type=Path,
+        default=Path("tools/validate_landmark_annotations.py"),
+    )
+    args = parser.parse_args()
+
+    if args.archive.is_dir():
+        recording_dir = args.archive
+        archive_path = recording_dir.with_suffix(".zip")
+    else:
+        archive_path = args.archive
+        recording_dir = archive_path.parent / archive_path.stem
+
+    if not archive_path.is_file() and not recording_dir.is_dir():
+        raise FileNotFoundError(f"neither recording directory nor ZIP exists: {recording_dir}, {archive_path}")
+
+    if recording_dir.is_dir() and (recording_dir / "landmarks.csv").is_file():
+        print(f"Using expanded recording sidecar: {recording_dir / 'landmarks.csv'}")
+        return run_validator(args.validator, recording_dir)
+
+    if not archive_path.is_file():
+        print(f"RESULT: no landmarks.csv in expanded recording directory: {recording_dir}")
+        return 2
+
+    # Preserve the embedded-CSV fallback for older archives. The validator
+    # path is passed explicitly so this helper also works from unit tests.
+    global VALIDATOR_PATH
+    VALIDATOR_PATH = args.validator
+    result = inspect_archive(archive_path)
+    if result == 2:
+        print(f"RESULT: no landmarks.csv in expanded recording directory or archive ({recording_dir})")
+    return result
 
 
 if __name__ == "__main__":
