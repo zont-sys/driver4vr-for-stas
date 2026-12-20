@@ -152,3 +152,18 @@ This is the priority before body reconstruction, full skeleton completion or IK.
 - [ ] Reconstruct shoulders, elbows, torso, pelvis and legs mathematically; clearly mark estimated joints.
 - [ ] Add arm IK only after the tracked anchors pass acceptance criteria.
 - [ ] Add Windows capture adapter as a separate backend after Linux stability.
+
+
+## C++ migration backlog from legacy/
+
+Moving Python into legacy/ archives it; it does not mean every former feature already has a native replacement. The following work remains on the C++ roadmap:
+
+- [ ] Port the old JSON pose schema and UDP output as a native C++ module, preserving compatibility where possible.
+- [ ] Port user calibration/profile settings and a small native configuration interface. Keep the OpenCV viewer as a debugging tool, not the final UI.
+- [ ] Add optional ONNX Runtime integration for the depth-only head-orientation model and A2J hand-ROI model. The archived Python weights are not assumed to be ONNX-compatible; export/retrain and validate them separately.
+- [ ] Add geometric gesture features and only then, if justified, an optional gesture classifier.
+- [ ] Port body proportions, BodySolver and arm IK only after the five head + hands acceptance criteria have passed on real recordings.
+- [ ] Add the Windows Kinect SDK v1 capture adapter after the Linux C++ backend is stable.
+- [ ] Keep all runtime capture, tracking, inference, output and application UI in C++; no Python module may be required to launch or operate the app.
+
+The legacy Python implementation remains read-only reference material. New runtime features belong in cpp-engine/.
