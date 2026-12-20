@@ -1,7 +1,9 @@
+#include "driver4vr/camera_calibration.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include "driver4vr/pgm_sequence.hpp"
 
 #include <exception>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -25,7 +27,7 @@ int main(int argc, char** argv) {
 
         std::size_t frame_index = 0;
         while (const auto frame = sequence.next()) {
-            const auto components = driver4vr::find_depth_components(*frame);
+            const auto components = driver4vr::find_depth_components(*frame, intrinsics);
             std::cout << std::fixed << std::setprecision(3)
                       << "frame=" << frame_index
                       << " file=" << sequence.current_path().filename().string()
