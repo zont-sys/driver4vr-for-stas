@@ -18,6 +18,233 @@ struct PixelSample {
     std::uint16_t depth{};
 };
 
+
+struct HeadProfile {
+    std::vector<PixelSample> pixels;
+    float confidence{};
+};
+
+float dot3(const Point3f& a, const Point3f& b) noexcept {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+Point3f cross3(const Point3f& a, const Point3f& b) noexcept {
+    return {
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x
+    };
+}
+
+Point3f normalize3(const Point3f& value) noexcept {
+    const float magnitude = std::sqrt(dot3(value, value));
+    if (!(magnitude > 1e-6F)) {
+        return {};
+    }
+    return {value.x / magnitude, value.y / magnitude, value.z / magnitude};
+}
+
+std::optional<HeadProfile> detect_head_vertical_profile(
+    const DepthFrame& frame,
+    const Component2D& body,
+    const CameraIntrinsics& intrinsics,
+    const DepthSceneModel& scene,
+    std::size_t minimum_pixels) {
+    if (!scene.floor_valid || scene.planes.empty() ||
+        !body.floor_geometry_valid || body.physical_height_mm < 800.0F) {
+        return std::nullopt;
+    }
+
+    const Point3f up = normalize3(scene.up_normal);
+    Point3f lateral = normalize3(cross3(up, Point3f{0.0F, 0.0F, 1.0F}));
+    if (std::sqrt(dot3(lateral, lateral)) < 0.5F) {
+        lateral = normalize3(cross3(up, Point3f{1.0F, 0.0F, 0.0F}));
+    }
+    if (std::sqrt(dot3(lateral, lateral)) < 0.5F) {
+        return std::nullopt;
+    }
+
+    struct MetricPixel {
+        PixelSample pixel;
+        float lateral_mm{};
+        float height_mm{};
+    };
+    std::vector<MetricPixel> samples;
+    samples.reserve(body.pixel_indices.size());
+
+    const auto& floor = scene.planes.front();
+    for (const auto pixel_index : body.pixel_indices) {
+        if (pixel_index >= frame.depth_mm.size()) {
+            continue;
+        }
+        const auto x = pixel_index % frame.width;
+        const auto y = pixel_index / frame.width;
+        const auto depth = frame.depth_mm[pixel_index];
+        if (depth < 350 || depth > 4500) {
+            continue;
+        }
+
+        const float z = static_cast<float>(depth);
+        const Point3f position{
+            (static_cast<float>(x) - intrinsics.cx) * z / intrinsics.fx,
+            (static_cast<float>(y) - intrinsics.cy) * z / intrinsics.fy,
+            z
+        };
+        samples.push_back(MetricPixel{
+            PixelSample{static_cast<float>(x), static_cast<float>(y), depth},
+            dot3(lateral, position),
+            dot3(up, position) + floor.offset_mm
+        });
+    }
+    if (samples.size() < minimum_pixels * 4U) {
+        return std::nullopt;
+    }
+
+    // Estimate the body centre from the dense middle torso band. This keeps
+    // raised arms and hands from shifting the head ROI sideways.
+    const float body_height = body.max_height_above_floor_mm -
+                              body.min_height_above_floor_mm;
+    const float torso_low = body.min_height_above_floor_mm + body_height * 0.38F;
+    const float torso_high = body.min_height_above_floor_mm + body_height * 0.72F;
+    std::vector<float> torso_lateral;
+    torso_lateral.reserve(samples.size() / 4U);
+    for (const auto& sample : samples) {
+        if (sample.height_mm >= torso_low && sample.height_mm <= torso_high) {
+            torso_lateral.push_back(sample.lateral_mm);
+        }
+    }
+    if (torso_lateral.size() < minimum_pixels * 2U) {
+        return std::nullopt;
+    }
+    const float body_center = median_coordinate(torso_lateral);
+    const float central_half_width = std::clamp(
+        body.physical_width_mm * 0.34F, 190.0F, 300.0F);
+
+    float central_top = -std::numeric_limits<float>::max();
+    for (const auto& sample : samples) {
+        if (std::abs(sample.lateral_mm - body_center) <= central_half_width) {
+            central_top = std::max(central_top, sample.height_mm);
+        }
+    }
+    if (!std::isfinite(central_top)) {
+        return std::nullopt;
+    }
+
+    constexpr float band_height_mm = 30.0F;
+    constexpr int band_count = 20;
+    std::array<std::vector<float>, band_count> widths;
+    for (const auto& sample : samples) {
+        const float distance_below_top = central_top - sample.height_mm;
+        if (distance_below_top < 0.0F || distance_below_top >= band_height_mm * band_count ||
+            std::abs(sample.lateral_mm - body_center) > central_half_width) {
+            continue;
+        }
+        const auto band = static_cast<std::size_t>(
+            distance_below_top / band_height_mm);
+        widths[band].push_back(sample.lateral_mm);
+    }
+
+    std::array<float, band_count> band_min{};
+    std::array<float, band_count> band_max{};
+    std::array<float, band_count> band_width{};
+    band_width.fill(-1.0F);
+    for (int band = 0; band < band_count; ++band) {
+        auto& values = widths[static_cast<std::size_t>(band)];
+        if (values.size() < 3) {
+            continue;
+        }
+        std::sort(values.begin(), values.end());
+        const auto low = values.size() >= 8 ? values.size() / 20 : 0U;
+        const auto high = values.size() >= 8
+            ? values.size() - 1U - values.size() / 20
+            : values.size() - 1U;
+        band_min[static_cast<std::size_t>(band)] = values[low];
+        band_max[static_cast<std::size_t>(band)] = values[high];
+        band_width[static_cast<std::size_t>(band)] =
+            values[high] - values[low];
+    }
+
+    float cap_width = 0.0F;
+    float neck_width = -1.0F;
+    int neck_band = -1;
+    int shoulders_band = -1;
+    for (int band = 0; band < band_count; ++band) {
+        const float width = band_width[static_cast<std::size_t>(band)];
+        if (width < 0.0F) {
+            continue;
+        }
+        const float cap_height = static_cast<float>(band) * band_height_mm;
+        const bool cap_is_big_enough =
+            cap_width >= 120.0F && cap_height >= 100.0F;
+
+        if (neck_band < 0) {
+            if (cap_is_big_enough && width > cap_width * 1.12F &&
+                width - cap_width > 35.0F) {
+                shoulders_band = band;
+                break;
+            }
+            if (cap_is_big_enough && width < cap_width * 0.80F &&
+                cap_width - width > 20.0F) {
+                neck_band = band;
+                neck_width = width;
+                continue;
+            }
+            cap_width = std::max(cap_width, width);
+        } else {
+            if (width > neck_width * 1.30F && width - neck_width > 45.0F) {
+                shoulders_band = band;
+                break;
+            }
+            neck_width = std::min(neck_width, width);
+        }
+    }
+
+    if (shoulders_band < 0 || cap_width < 120.0F || cap_width > 280.0F) {
+        return std::nullopt;
+    }
+    const int head_bottom_band = neck_band >= 0 ? neck_band : shoulders_band;
+    const float head_height = static_cast<float>(head_bottom_band) * band_height_mm;
+    if (head_height < 100.0F || head_height > 280.0F) {
+        return std::nullopt;
+    }
+
+    const int roi_bottom_band = std::min(head_bottom_band, 8);
+    float head_left = std::numeric_limits<float>::max();
+    float head_right = -std::numeric_limits<float>::max();
+    for (int band = 0; band < roi_bottom_band; ++band) {
+        if (band_width[static_cast<std::size_t>(band)] < 0.0F) {
+            continue;
+        }
+        head_left = std::min(head_left, band_min[static_cast<std::size_t>(band)]);
+        head_right = std::max(head_right, band_max[static_cast<std::size_t>(band)]);
+    }
+    if (!(head_left < head_right)) {
+        return std::nullopt;
+    }
+
+    HeadProfile result;
+    result.pixels.reserve(minimum_pixels * 8U);
+    for (const auto& sample : samples) {
+        const float distance_below_top = central_top - sample.height_mm;
+        const int band = static_cast<int>(distance_below_top / band_height_mm);
+        if (band < 0 || band >= roi_bottom_band ||
+            sample.lateral_mm < head_left || sample.lateral_mm > head_right) {
+            continue;
+        }
+        result.pixels.push_back(sample.pixel);
+    }
+    if (result.pixels.size() < minimum_pixels) {
+        return std::nullopt;
+    }
+
+    const float width_score = std::clamp(
+        1.0F - std::abs(cap_width - 175.0F) / 140.0F, 0.0F, 1.0F);
+    const float height_score = std::clamp(
+        1.0F - std::abs(head_height - 180.0F) / 160.0F, 0.0F, 1.0F);
+    result.confidence = 0.58F + 0.18F * width_score + 0.14F * height_score;
+    return result;
+}
+
 std::uint16_t median_depth(std::vector<std::uint16_t>& values) {
     const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
     std::nth_element(values.begin(), middle, values.end());
@@ -281,32 +508,45 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     const float head_bottom = head_top + base_height * config_.head_top_fraction;
     const float head_half_width = base_width * config_.head_half_width_fraction;
 
-    // 1. Head: robust median of valid pixels in the top, body-relative,
-    // central cap. The ROI follows the detected silhouette, not fixed pixels.
+    // 1. Head: estimate the vertical width profile in the calibrated 3D
+    // lateral/up axes. The head cap, neck narrowing and shoulder widening
+    // separate the head from raised arms and the upper torso.
     std::vector<PixelSample> head_samples;
-    head_samples.reserve(config_.min_head_pixels * 4);
-    for (const auto pixel_index : base_body.pixel_indices) {
-        const auto x = pixel_index % width;
-        const auto y = pixel_index / width;
-        const float fx = static_cast<float>(x);
-        const float fy = static_cast<float>(y);
-        if (fy > head_bottom || std::abs(fx - body_center_x) > head_half_width) {
-            continue;
+    float head_confidence = 0.0F;
+    if (const auto profile = detect_head_vertical_profile(
+            frame, base_body, intrinsics, scene_model_, config_.min_head_pixels)) {
+        head_samples = profile->pixels;
+        head_confidence = profile->confidence;
+    } else {
+        // Safe fallback for small synthetic frames, missing floor geometry,
+        // unusual head shapes, or profiles with insufficient depth support.
+        head_samples.reserve(config_.min_head_pixels * 4);
+        for (const auto pixel_index : base_body.pixel_indices) {
+            const auto x = pixel_index % width;
+            const auto y = pixel_index / width;
+            const float fx = static_cast<float>(x);
+            const float fy = static_cast<float>(y);
+            if (fy > head_bottom ||
+                std::abs(fx - body_center_x) > head_half_width) {
+                continue;
+            }
+            const auto depth = frame.depth_mm[pixel_index];
+            if (depth < config_.segmentation.min_depth_mm ||
+                depth > config_.segmentation.max_depth_mm) {
+                continue;
+            }
+            head_samples.push_back(PixelSample{fx, fy, depth});
         }
-        const auto depth = frame.depth_mm[pixel_index];
-        if (depth < config_.segmentation.min_depth_mm ||
-            depth > config_.segmentation.max_depth_mm) {
-            continue;
+        if (head_samples.size() >= config_.min_head_pixels) {
+            const float support_score = std::min(
+                1.0F, static_cast<float>(head_samples.size()) /
+                          static_cast<float>(config_.min_head_pixels * 5));
+            head_confidence = 0.25F + 0.45F * support_score;
         }
-        head_samples.push_back(PixelSample{fx, fy, depth});
     }
 
     if (head_samples.size() >= config_.min_head_pixels) {
-        const float support_score = std::min(
-            1.0F, static_cast<float>(head_samples.size()) /
-                      static_cast<float>(config_.min_head_pixels * 5));
-        const float confidence = 0.25F + 0.45F * support_score;
-        output.head = make_candidate(head_samples, intrinsics, confidence);
+        output.head = make_candidate(head_samples, intrinsics, head_confidence);
     }
 
     // 2. Hands: inspect silhouette boundary from the top of the usable
