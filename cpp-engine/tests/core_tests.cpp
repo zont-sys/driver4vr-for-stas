@@ -72,7 +72,7 @@ int main() {
         require(std::abs(first->center_y - 5.5F) < 1e-5F, "first component Y centroid");
         require(std::abs(first->center_3d_m.z - 1.5F) < 1e-5F, "back-projected Z coordinate");
         require(std::abs(first->center_3d_m.x - (-0.1425F)) < 1e-4F, "back-projected X coordinate");
-        require(std::abs(first->center_3d_m.y - 0.0975F) < 1e-4F, "back-projected Y coordinate");
+        require(std::abs(first->center_3d_m.y - (-0.0975F)) < 1e-4F, "back-projected Y coordinate follows Kinect optical +Y-down convention");
 
         SegmentationConfig area_filter;
         area_filter.min_area = 37;
