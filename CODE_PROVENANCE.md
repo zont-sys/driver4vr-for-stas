@@ -9,7 +9,7 @@ This register separates upstream code, project-owned integration, and material w
 - Upstream: https://github.com/Adixqa/OnlyKinect
 - Pinned revision: `e93796bc266ad668b907632aa0740106f5613ed2`
 - License: MIT; original notice retained at `third_party/onlykinect/LICENSE`.
-- Compared local files against the exact upstream revision: `Humanoid.cpp`, `HumanoidDetector.cpp`, `SkeletonEstimator.cpp`, `Humanoid.h`, `HumanoidDetector.h`, `SkeletonEstimator.h`, and `Trace.h`. All seven files were byte-for-byte identical during the 2026-12-21 audit.
+- Compared local files against the exact upstream revision: `Humanoid.cpp`, `HumanoidDetector.cpp`, `SkeletonEstimator.cpp`, `Humanoid.h`, `HumanoidDetector.h`, `SkeletonEstimator.h`, `Trace.h`, `KinectFrames.h`, and `CudaAccel.h`. All nine files were byte-for-byte identical during the 2026-12-21 audit.
 - Integration is project-owned: CMake builds only the CPU algorithm sources; Driver4VR supplies its existing Kinect v1 Depth frames and calibrated intrinsics through `OnlyKinectSkeletonAdapter`. The upstream capture backends, GUI, recording stack, and CUDA implementation are not used.
 - Do not silently edit the vendored upstream files. Put Driver4VR-specific behavior in the adapter or a clearly documented patch, preserve the MIT notice, and re-check the diff against the pinned revision.
 - The upstream target is compiled as C++17 while the maintained Driver4VR core is C++20. This is an intentional compatibility boundary today, not evidence that the upstream project itself is C++20.
@@ -19,7 +19,7 @@ This register separates upstream code, project-owned integration, and material w
 - Upstream: https://github.com/OpenKinect/libfreenect
 - Version pinned by the vendored CMake project: `0.7.5` (upstream tag `v0.7.5`).
 - License: dual Apache-2.0 / GPL-2.0; upstream licensing files and notices are retained under `third_party/libfreenect/`.
-- Compared the eight C source files compiled by Driver4VR CMake (`core.c`, `tilt.c`, `cameras.c`, `flags.c`, `usb_libusb10.c`, `registration.c`, `audio.c`, `loader.c`) and the two checked public headers (`libfreenect.h`, `libfreenect_registration.h`) against upstream tag `v0.7.5`. All ten compared files were byte-for-byte identical during the 2026-12-21 audit. The audio header was not part of this comparison.
+- Compared the eight C source files compiled by Driver4VR CMake (`core.c`, `tilt.c`, `cameras.c`, `flags.c`, `usb_libusb10.c`, `registration.c`, `audio.c`, `loader.c`) and the three public headers (`libfreenect.h`, `libfreenect_registration.h`, `libfreenect_audio.h`) against upstream tag `v0.7.5`. All eleven compared files were byte-for-byte identical during the 2026-12-21 audit. The audio header was not part of this comparison.
 - Driver4VR compiles only the required native C library sources for its Linux Kinect v1 Depth capture. The vendored examples, language wrappers, OpenNI2 driver, and other platform assets are not linked into the maintained runtime.
 - **Redistribution item still open:** the vendored `CONTRIB` file says it is not valid for non-git distributions and that a complete contributor list must be generated from the source Git revision (or a valid release snapshot used). The current file is a generic notice, not a generated contributor list. Before distributing source archives or binaries containing this vendored library, resolve this requirement and confirm which license option is being used. Do not treat the presence of `APACHE20`, `GPL2`, and `CONTRIB` alone as proof that every redistribution format is compliant.
 
