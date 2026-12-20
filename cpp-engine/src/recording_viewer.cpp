@@ -726,6 +726,103 @@ private:
         }
     }
 
+    std::optional<cv::Point> project_joint(
+        const driver4vr::TrackedPoint& point,
+        const cv::Size& image_size) const {
+        if (point.state == driver4vr::TrackingState::Lost ||
+            point.position_m.z <= 0.05F) {
+            return std::nullopt;
+        }
+        const float u = intrinsics_.fx * point.position_m.x / point.position_m.z +
+                        intrinsics_.cx;
+        const float v = intrinsics_.fy * point.position_m.y / point.position_m.z +
+                        intrinsics_.cy;
+        if (!std::isfinite(u) || !std::isfinite(v) ||
+            u < 0.0F || v < 0.0F ||
+            u >= static_cast<float>(image_size.width) ||
+            v >= static_cast<float>(image_size.height)) {
+            return std::nullopt;
+        }
+        return cv::Point(static_cast<int>(std::lround(u)),
+                         static_cast<int>(std::lround(v)));
+    }
+
+    void draw_upper_body_skeleton(cv::Mat& image) const {
+        const auto& skeleton = tracking_output_.upper_body;
+        if (!skeleton.valid) {
+            return;
+        }
+
+        const cv::Scalar torso_color(180, 255, 180);
+        const cv::Scalar left_color(255, 190, 40);
+        const cv::Scalar right_color(40, 190, 255);
+
+        const auto bone = [this, &image](
+            const driver4vr::TrackedJoint& from,
+            const driver4vr::TrackedJoint& to,
+            const cv::Scalar& color) {
+            const auto p0 = project_joint(from.point, image.size());
+            const auto p1 = project_joint(to.point, image.size());
+            if (p0 && p1) {
+                const int thickness =
+                    from.point.state == driver4vr::TrackingState::Observed &&
+                    to.point.state == driver4vr::TrackingState::Observed ? 3 : 1;
+                cv::line(image, *p0, *p1, color, thickness, cv::LINE_AA);
+            }
+        };
+        const auto joint = [this, &image](
+            const driver4vr::TrackedJoint& tracked,
+            const char* label,
+            const cv::Scalar& color) {
+            const auto point = project_joint(tracked.point, image.size());
+            if (!point) {
+                return;
+            }
+            const bool observed =
+                tracked.point.state == driver4vr::TrackingState::Observed;
+            cv::circle(image, *point, observed ? 5 : 4, color,
+                       observed ? cv::FILLED : 2, cv::LINE_AA);
+            const std::string suffix = observed ? "" : "?";
+            cv::putText(image, std::string(label) + suffix,
+                        *point + cv::Point(7, -7),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.34, color, 1, cv::LINE_AA);
+        };
+
+        // Torso and neck chain.
+        bone(skeleton.spine_base, skeleton.spine_mid, torso_color);
+        bone(skeleton.spine_mid, skeleton.spine_shoulder, torso_color);
+        bone(skeleton.spine_shoulder, skeleton.neck, torso_color);
+        bone(skeleton.head, skeleton.neck, torso_color);
+
+        // Left arm: shoulder -> elbow -> wrist -> palm -> hand tip.
+        bone(skeleton.spine_shoulder, skeleton.left_shoulder, left_color);
+        bone(skeleton.left_shoulder, skeleton.left_elbow, left_color);
+        bone(skeleton.left_elbow, skeleton.left_wrist, left_color);
+        bone(skeleton.left_wrist, skeleton.left_hand, left_color);
+        bone(skeleton.left_hand, skeleton.left_hand_tip, left_color);
+        bone(skeleton.left_hand, skeleton.left_thumb, left_color);
+
+        // Right arm.
+        bone(skeleton.spine_shoulder, skeleton.right_shoulder, right_color);
+        bone(skeleton.right_shoulder, skeleton.right_elbow, right_color);
+        bone(skeleton.right_elbow, skeleton.right_wrist, right_color);
+        bone(skeleton.right_wrist, skeleton.right_hand, right_color);
+        bone(skeleton.right_hand, skeleton.right_hand_tip, right_color);
+        bone(skeleton.right_hand, skeleton.right_thumb, right_color);
+
+        joint(skeleton.spine_base, "SPINE", torso_color);
+        joint(skeleton.spine_shoulder, "CHEST", torso_color);
+        joint(skeleton.neck, "NECK", torso_color);
+        joint(skeleton.left_shoulder, "L-SHOULDER", left_color);
+        joint(skeleton.left_elbow, "L-ELBOW", left_color);
+        joint(skeleton.left_wrist, "L-WRIST", left_color);
+        joint(skeleton.left_hand, "L-HAND", left_color);
+        joint(skeleton.right_shoulder, "R-SHOULDER", right_color);
+        joint(skeleton.right_elbow, "R-ELBOW", right_color);
+        joint(skeleton.right_wrist, "R-WRIST", right_color);
+        joint(skeleton.right_hand, "R-HAND", right_color);
+    }
+
     void draw_tracking_overlay(cv::Mat& image) const {
         if (!show_overlay_) {
             return;
@@ -777,6 +874,8 @@ private:
                         cv::FONT_HERSHEY_SIMPLEX, 0.5,
                         cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
         }
+
+        draw_upper_body_skeleton(image);
     }
 
     void render_frame() {
@@ -819,10 +918,14 @@ private:
 
         std::ostringstream line2;
         line2 << "Head: " << driver4vr::to_string(tracking_output_.head.position.state)
-              << "   Hand proposals: " << tracking_output_.hand_candidates.size()
-              << "   Head profile: "
-              << (tracking_output_.head_profile_used ? "3D" : "fallback")
-              << " (stage " << tracking_output_.head_profile_stage << ')';
+              << "   Upper skeleton: "
+              << (tracking_output_.upper_body.valid ? "OnlyKinect" : "unavailable")
+              << "   Joints: " << tracking_output_.upper_body.tracked_joints
+              << " tracked / " << tracking_output_.upper_body.inferred_joints << " inferred"
+              << "   CPU " << std::fixed << std::setprecision(1)
+              << tracking_output_.onlykinect_average_frame_ms << " ms"
+              << "   Hands: " << tracking_output_.hand_candidates.size()
+              << " proposals";
         cv::putText(color, line2.str(), cv::Point(10, 44),
                     cv::FONT_HERSHEY_SIMPLEX, 0.40,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
@@ -874,7 +977,7 @@ private:
         }
 
         cv::putText(color,
-                    "A annotate | H head | L left | T right | TAB side | [ ] joint | click save | I occluded | C clear | E report | Q quit",
+                    "OnlyKinect upper-body skeleton | A annotate | H head | L left | T right | TAB side | E report | Q quit",
                     cv::Point(10, color.rows - 12),
                     cv::FONT_HERSHEY_SIMPLEX, 0.31,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
