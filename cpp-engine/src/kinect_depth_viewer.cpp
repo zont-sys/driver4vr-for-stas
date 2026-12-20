@@ -1,5 +1,6 @@
 #include "driver4vr/camera_calibration.hpp"
 #include "driver4vr/depth_frame.hpp"
+#include "driver4vr/depth_tracking_pipeline.hpp"
 
 #include <libfreenect.h>
 #include <opencv2/highgui.hpp>
@@ -55,7 +56,8 @@ public:
         cv::resizeWindow(window_name_, 960, 720);
 
         std::cout << "Live Kinect depth viewer started.\n"
-                  << "Controls: Q / Esc = quit, S = save current frame as 16-bit PGM.\n"
+                  << "Controls: Q / Esc = quit, S = save current frame, C = calibrate hand IDs.\n"
+                  << "During calibration, press 1 if H1 is your anatomical LEFT hand, or 2 if H2 is LEFT.\n"
                   << "Depth range: " << options_.min_depth_mm << "-"
                   << options_.max_depth_mm << " mm\n";
 
@@ -81,6 +83,11 @@ public:
                 running = false;
             } else if (key == 's' || key == 'S') {
                 save_snapshot();
+            } else if (key == 'c' || key == 'C') {
+                hand_calibration_pending_ = true;
+                std::cout << "Hand calibration: identify which numbered candidate is your anatomical LEFT hand.\n";
+            } else if (hand_calibration_pending_ && (key == '1' || key == '2')) {
+                calibrate_hand_ids(key == '1' ? 0U : 1U);
             }
         }
 
@@ -213,6 +220,110 @@ private:
                   << ", cy=" << intrinsics_.cy << '\n';
     }
 
+    void calibrate_hand_ids(std::size_t left_candidate_index) {
+        if (tracking_output_.hand_candidates.size() != 2) {
+            std::cout << "Calibration needs exactly two visible hand candidates; "
+                         "move both hands apart and try again.\n";
+            return;
+        }
+        if (left_candidate_index >= tracking_output_.hand_candidates.size()) {
+            return;
+        }
+
+        const std::size_t right_candidate_index = 1U - left_candidate_index;
+        const auto& left = tracking_output_.hand_candidates[left_candidate_index];
+        const auto& right = tracking_output_.hand_candidates[right_candidate_index];
+        try {
+            tracking_pipeline_.calibrate_hands(
+                left.position_m, right.position_m, latest_tracking_timestamp_ns_,
+                std::min(left.confidence, right.confidence));
+            hand_calibrated_ = true;
+            hand_calibration_pending_ = false;
+            std::cout << "Hand IDs calibrated: H" << (left_candidate_index + 1U)
+                      << " = anatomical LEFT, H" << (right_candidate_index + 1U)
+                      << " = anatomical RIGHT.\n";
+        } catch (const std::exception& error) {
+            std::cout << "Hand calibration not accepted: " << error.what() << '\n';
+        }
+    }
+
+    bool project_to_pixel(const driver4vr::Point3f& point, cv::Point& pixel) const {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
+            !std::isfinite(point.z) || point.z <= 0.05F) {
+            return false;
+        }
+        const float u = intrinsics_.fx * point.x / point.z + intrinsics_.cx;
+        const float v = intrinsics_.fy * point.y / point.z + intrinsics_.cy;
+        if (!std::isfinite(u) || !std::isfinite(v) ||
+            u < 0.0F || v < 0.0F ||
+            u >= static_cast<float>(latest_frame_.width) ||
+            v >= static_cast<float>(latest_frame_.height)) {
+            return false;
+        }
+        pixel = cv::Point(static_cast<int>(std::lround(u)),
+                          static_cast<int>(std::lround(v)));
+        return true;
+    }
+
+    void draw_tracking_overlay(cv::Mat& image) const {
+        if (tracking_output_.head.position.state != driver4vr::TrackingState::Lost) {
+            cv::Point head_pixel;
+            if (project_to_pixel(tracking_output_.head.position.position_m, head_pixel)) {
+                cv::circle(image, head_pixel, 10, cv::Scalar(255, 255, 255), 2, cv::LINE_AA);
+                cv::putText(image, "HEAD", head_pixel + cv::Point(12, -8),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.5,
+                            cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
+            }
+        }
+
+        if (hand_calibrated_) {
+            const auto draw_hand = [this, &image](
+                const driver4vr::TrackedPoint& hand, const char* label,
+                const cv::Scalar& color) {
+                if (hand.state == driver4vr::TrackingState::Lost) {
+                    return;
+                }
+                cv::Point point;
+                if (project_to_pixel(hand.position_m, point)) {
+                    cv::circle(image, point, 8, color, 2, cv::LINE_AA);
+                    const std::string text = std::string(label) +
+                        (hand.state == driver4vr::TrackingState::Predicted ? " ?" : "");
+                    cv::putText(image, text, point + cv::Point(10, -8),
+                                cv::FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv::LINE_AA);
+                }
+            };
+            draw_hand(tracking_output_.left_hand, "LEFT", cv::Scalar(255, 140, 0));
+            draw_hand(tracking_output_.right_hand, "RIGHT", cv::Scalar(0, 220, 255));
+        } else {
+            for (std::size_t i = 0; i < tracking_output_.hand_candidates.size(); ++i) {
+                const auto& candidate = tracking_output_.hand_candidates[i];
+                const cv::Point point(
+                    static_cast<int>(std::lround(candidate.center_x_px)),
+                    static_cast<int>(std::lround(candidate.center_y_px)));
+                cv::circle(image, point, 8, cv::Scalar(255, 255, 255), 2, cv::LINE_AA);
+                const std::string label = "H" + std::to_string(i + 1U);
+                cv::putText(image, label, point + cv::Point(10, -8),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.55,
+                            cv::Scalar(255, 255, 255), 2, cv::LINE_AA);
+            }
+        }
+
+        const char* hand_status = hand_calibrated_
+            ? (tracking_output_.hand_identity_ambiguous ? "Hand IDs: AMBIGUOUS" : "Hand IDs: calibrated")
+            : "Hand IDs: not calibrated (press C)";
+        cv::putText(image, hand_status, cv::Point(12, 74),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.48,
+                    hand_calibrated_ && !tracking_output_.hand_identity_ambiguous
+                        ? cv::Scalar(100, 255, 100) : cv::Scalar(255, 255, 255),
+                    1, cv::LINE_AA);
+
+        if (hand_calibration_pending_) {
+            cv::putText(image, "CALIBRATION: press 1 if H1 is LEFT, or 2 if H2 is LEFT",
+                        cv::Point(12, 99), cv::FONT_HERSHEY_SIMPLEX, 0.43,
+                        cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
+        }
+    }
+
     void close() noexcept {
         if (device_ != nullptr) {
             if (streaming_) {
@@ -230,6 +341,12 @@ private:
 
     void render_frame() {
         const auto render_start = Clock::now();
+        latest_tracking_timestamp_ns_ = static_cast<driver4vr::TimestampNs>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                received_at_.time_since_epoch()).count());
+        tracking_output_ = tracking_pipeline_.process(
+            latest_frame_, intrinsics_, latest_tracking_timestamp_ns_);
+
         cv::Mat depth(static_cast<int>(latest_frame_.height),
                       static_cast<int>(latest_frame_.width),
                       CV_16UC1,
@@ -269,9 +386,11 @@ private:
               << "   Kinect time: " << sensor_timestamp_ms_ << " ms";
         cv::putText(color, line2.str(), cv::Point(12, 49),
                     cv::FONT_HERSHEY_SIMPLEX, 0.48, cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
-        cv::putText(color, "Q / Esc: quit    S: save 16-bit PGM",
+
+        draw_tracking_overlay(color);
+        cv::putText(color, "Q/Esc: quit   S: save   C: calibrate hands",
                     cv::Point(12, color.rows - 14), cv::FONT_HERSHEY_SIMPLEX,
-                    0.48, cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
+                    0.45, cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
         cv::imshow(window_name_, color);
     }
@@ -309,6 +428,11 @@ private:
 
     ViewerOptions options_;
     driver4vr::CameraIntrinsics intrinsics_{};
+    driver4vr::DepthTrackingPipeline tracking_pipeline_{};
+    driver4vr::DepthTrackingFrame tracking_output_{};
+    driver4vr::TimestampNs latest_tracking_timestamp_ns_{0};
+    bool hand_calibrated_{false};
+    bool hand_calibration_pending_{false};
     freenect_context* context_{nullptr};
     freenect_device* device_{nullptr};
     freenect_frame_mode mode_{};
