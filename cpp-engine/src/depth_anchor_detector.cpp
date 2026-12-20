@@ -145,7 +145,7 @@ std::optional<HeadProfile> detect_head_vertical_profile(
     }
     const float body_center = median_coordinate(torso_lateral);
     const float central_half_width = std::clamp(
-        body.physical_width_mm * 0.34F, 190.0F, 300.0F);
+        body.physical_width_mm * 0.25F, 120.0F, 160.0F);
 
     float central_top = -std::numeric_limits<float>::max();
     for (const auto& sample : samples) {
@@ -194,6 +194,9 @@ std::optional<HeadProfile> detect_head_vertical_profile(
             values[high] - values[low];
     }
 
+    // Head width is measured only in the upper 240 mm. Do not let the
+    // torso gradually widen the cap estimate as the scan moves downwards.
+    constexpr int head_cap_band_limit = 8;
     float cap_width = 0.0F;
     float neck_width = -1.0F;
     int neck_band = -1;
@@ -203,23 +206,26 @@ std::optional<HeadProfile> detect_head_vertical_profile(
         if (width < 0.0F) {
             continue;
         }
+
+        if (band < head_cap_band_limit) {
+            cap_width = std::max(cap_width, width);
+        }
         const float cap_height = static_cast<float>(band) * band_height_mm;
         const bool cap_is_big_enough =
             cap_width >= 120.0F && cap_height >= 100.0F;
 
         if (neck_band < 0) {
-            if (cap_is_big_enough && width > cap_width * 1.12F &&
-                width - cap_width > 35.0F) {
-                shoulders_band = band;
-                break;
-            }
             if (cap_is_big_enough && width < cap_width * 0.80F &&
                 cap_width - width > 20.0F) {
                 neck_band = band;
                 neck_width = width;
                 continue;
             }
-            cap_width = std::max(cap_width, width);
+            if (band >= head_cap_band_limit && cap_is_big_enough &&
+                width > cap_width * 1.12F && width - cap_width > 35.0F) {
+                shoulders_band = band;
+                break;
+            }
         } else {
             if (width > neck_width * 1.30F && width - neck_width > 45.0F) {
                 shoulders_band = band;
