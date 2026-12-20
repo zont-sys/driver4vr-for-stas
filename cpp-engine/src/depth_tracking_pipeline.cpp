@@ -27,6 +27,7 @@ DepthTrackingFrame DepthTrackingPipeline::process(
 
     DepthTrackingFrame result;
     result.body_found = candidates.body_found;
+    result.body_area = candidates.body_area;
     result.body_size_valid = candidates.floor_geometry_valid;
     result.body_bounds_valid = candidates.body_bounds_valid;
     result.body_min_x_px = candidates.body_min_x_px;
