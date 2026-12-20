@@ -52,6 +52,35 @@ bool valid_tracked_point(const TrackedPoint& point) noexcept {
     return point.position_confidence > 0.0F;
 }
 
+TrackedPoint prefer_tracked_point(
+    const TrackedPoint& fallback, const TrackedPoint& preferred) noexcept {
+    if (fallback.id != preferred.id) {
+        return fallback;
+    }
+
+    const bool fallback_usable =
+        valid_tracked_point(fallback) && fallback.state != TrackingState::Lost;
+    const bool preferred_usable =
+        valid_tracked_point(preferred) && preferred.state != TrackingState::Lost;
+
+    if (!preferred_usable) {
+        return fallback;
+    }
+    if (!fallback_usable) {
+        return preferred;
+    }
+
+    if (fallback.state != preferred.state) {
+        return preferred.state == TrackingState::Observed ? preferred : fallback;
+    }
+    if (fallback.timestamp_ns != preferred.timestamp_ns) {
+        return preferred.timestamp_ns > fallback.timestamp_ns ? preferred : fallback;
+    }
+    return preferred.position_confidence >= fallback.position_confidence
+        ? preferred
+        : fallback;
+}
+
 bool valid_tracked_head(const TrackedHead& head) noexcept {
     if (head.position.id != TrackId::Head ||
         !valid_tracked_point(head.position) ||
