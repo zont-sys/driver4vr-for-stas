@@ -50,7 +50,13 @@ int main(int argc, char** argv) {
                       << " body_area=" << anchors.body_area
                       << " scene_planes=" << anchors.scene_plane_count
                       << " floor_geometry=" << (anchors.floor_geometry_valid ? "yes" : "no")
-                      << " head_profile=" << (anchors.head_profile_used ? "yes" : "fallback");
+                      << " head_profile=" << (anchors.head_profile_used ? "yes" : "fallback")
+                      << " head_profile_stage=" << anchors.head_profile_stage
+                      << " head_profile_cap_mm=(" << anchors.head_profile_cap_width_mm
+                      << ',' << anchors.head_profile_cap_height_mm << ')'
+                      << " head_profile_bands=(" << anchors.head_profile_neck_band
+                      << ',' << anchors.head_profile_shoulders_band << ')'
+                      << " head_profile_pixels=" << anchors.head_profile_pixels;
             if (anchors.floor_geometry_valid) {
                 std::cout << " body_size_m=("
                           << anchors.body_width_mm / 1000.0F << ','
