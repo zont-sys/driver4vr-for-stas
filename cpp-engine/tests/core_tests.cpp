@@ -127,10 +127,40 @@ int main() {
         fill_raised(82, 80, 90, 115);
         const auto raised_anchors = anchor_detector.detect(raised_person, person_intrinsics);
         require(raised_anchors.head.has_value(), "head should remain detectable with both arms raised");
+        require(raised_anchors.head->center_y_px >= 25.0F &&
+                raised_anchors.head->center_y_px <= 35.0F,
+                "raised arms must not pull the head estimate above the actual head component");
         require(raised_anchors.hands.size() == 2, "raised arms should produce two hand proposals");
         require(raised_anchors.hands[0].center_y_px < raised_anchors.head->center_y_px + 5.0F ||
                 raised_anchors.hands[1].center_y_px < raised_anchors.head->center_y_px + 5.0F,
                 "raised-hand proposals must not be restricted to below-head image rows");
+
+        // Detached raised arms at a slightly different depth must still be part
+        // of the human silhouette; head location must remain tied to the torso.
+        DepthFrame detached_raised{160, 120, std::vector<std::uint16_t>(160 * 120, 0)};
+        const auto fill_detached = [&detached_raised](int x0, int y0, int x1, int y1,
+                                                       std::uint16_t depth) {
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    detached_raised.depth_mm[static_cast<std::size_t>(y) * detached_raised.width +
+                                             static_cast<std::size_t>(x)] = depth;
+                }
+            }
+        };
+        fill_detached(72, 20, 88, 38, 1800);
+        fill_detached(68, 37, 92, 82, 1800);
+        fill_detached(58, 2, 65, 50, 2000);
+        fill_detached(95, 2, 102, 50, 2000);
+        fill_detached(70, 80, 78, 115, 1800);
+        fill_detached(82, 80, 90, 115, 1800);
+        const auto detached_anchors = anchor_detector.detect(detached_raised, person_intrinsics);
+        require(detached_anchors.head.has_value(),
+                "head should be found when both raised arms form separate depth components");
+        require(detached_anchors.head->center_y_px >= 25.0F &&
+                detached_anchors.head->center_y_px <= 35.0F,
+                "detached raised arms must not shift the head centre");
+        require(detached_anchors.hands.size() == 2,
+                "detached raised arm components should still yield two hand proposals");
 
         SegmentationConfig area_filter;
         area_filter.min_area = 37;
