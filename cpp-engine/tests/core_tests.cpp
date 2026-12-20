@@ -200,6 +200,35 @@ int main() {
         require(gradient_anchors.head->center_y_px < 40.0F,
                 "head proposal must stay on the person rather than the background");
 
+        // A larger unrelated component must not steal the selected person
+        // while the previous person remains visible in the next frame.
+        DepthFrame two_people_first{320, 240, std::vector<std::uint16_t>(320 * 240, 0)};
+        const auto fill_two_people = [](DepthFrame& target, int x0, int y0,
+                                        int x1, int y1, std::uint16_t depth) {
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    target.depth_mm[static_cast<std::size_t>(y) * target.width +
+                                    static_cast<std::size_t>(x)] = depth;
+                }
+            }
+        };
+        fill_two_people(two_people_first, 20, 30, 89, 170, 1800);
+        fill_two_people(two_people_first, 180, 60, 230, 160, 1800);
+        DepthAnchorDetector multi_person_detector(anchor_config);
+        const auto initial_person = multi_person_detector.detect(
+            two_people_first, CameraIntrinsics{240.0F, 240.0F, 160.0F, 120.0F});
+        require(initial_person.body_found && initial_person.body_min_x_px < 100,
+                "initial geometric selection should choose the larger left component");
+
+        DepthFrame two_people_second{320, 240, std::vector<std::uint16_t>(320 * 240, 0)};
+        fill_two_people(two_people_second, 20, 30, 89, 170, 1800);
+        fill_two_people(two_people_second, 160, 20, 249, 189, 1800);
+        const auto stable_person = multi_person_detector.detect(
+            two_people_second, CameraIntrinsics{240.0F, 240.0F, 160.0F, 120.0F});
+        require(stable_person.body_found && stable_person.body_min_x_px < 100 &&
+                stable_person.body_max_x_px < 100,
+                "person selection should remain on the previous spatial track when another component grows");
+
         // Full-size Kinect-like scene: a sloped floor and a large wall must
         // be removed before the 3D person cluster is selected. The person is
         // intentionally clipped by the bottom image edge and raises both arms.
