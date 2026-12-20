@@ -26,7 +26,7 @@
 
 Для головы обучается channel 0 (head_center); остальные 20 каналов маскируются. Для кисти используются 21 точки: wrist, затем 4 сустава каждого пальца. LEFT/RIGHT не угадывается нейросетью: соответствующая сторона закодирована в task plane и сохраняется за существующей системой identity/calibration.
 
-Ориентация головы не входит в текущие выходы. landmarks.csv хранит центр головы и не содержит ground-truth yaw/pitch/roll. Для обучения углов нужен отдельный формат разметки или проверенный датасет с согласованными Kinect camera conventions.
+Ориентация головы представлена выходом head_rotation_6d[N,6]. Метки берутся из отдельного head_pose.csv, создаваемого режимом M в Viewer. Конвенция: R = Rz(roll) @ Ry(yaw) @ Rx(pitch), camera axes +X right, +Y down, +Z forward. Если head_pose.csv отсутствует, rotation loss маскируется и угол не обучается.
 
 ## Dataset и обучение
 
@@ -54,7 +54,8 @@ train.py:
 export_onnx.py создаёт ONNX model и JSON metadata sidecar. Выходы:
 - joint_heatmaps[N,21,32,32];
 - joint_depth[N,21], смещение относительно proposal depth в единицах 250 мм;
-- joint_visibility[N,21], logits.
+- joint_visibility[N,21], logits;
+- head_rotation_6d[N,6], optional supervised head orientation.
 
 Heatmap декодируется spatial softmax + expected x/y в координатах ROI. Depth переводится как proposal_depth_mm + joint_depth * 250. C++ inference должен сохранить crop origin/span, proposal depth и intrinsics для перевода в camera-space XYZ.
 
