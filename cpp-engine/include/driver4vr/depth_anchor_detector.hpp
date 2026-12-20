@@ -35,10 +35,6 @@ struct DepthAnchorConfig {
 
 struct DepthAnchorCandidates {
     std::optional<AnchorCandidate> head;
-    // Shoulder proposals are geometric estimates from the upper torso depth
-    // silhouette. They are camera-left / camera-right, not anatomical IDs.
-    std::optional<AnchorCandidate> shoulder_camera_left;
-    std::optional<AnchorCandidate> shoulder_camera_right;
     std::vector<AnchorCandidate> hands; // unordered; semantic IDs are assigned later
     std::size_t body_area{};
     bool body_bounds_valid{false};
