@@ -1,6 +1,7 @@
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cassert>
 #include <cstdint>
 #include <iostream>
