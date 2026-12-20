@@ -1,126 +1,166 @@
-# Driver4VR — Kinect 360 tracking engine
+# Driver4VR — Kinect v1 head and hand tracking
 
-**Основной runtime проекта — C++20.** Он рассчитан на Kinect 360 (Kinect v1), Linux/CachyOS и Clang/GCC. Python-приложение, его тесты, обучение и старые веса перенесены в legacy/ и больше не являются частью runtime.
+**Основной runtime проекта — C++20.** Целевая камера — Kinect for Xbox 360 (Kinect v1), основной рабочий backend — Linux/CachyOS. Старое Python-приложение, его модели, эксперименты и тесты сохранены в [legacy/](legacy/README.md) как архив и не требуются для сборки или запуска C++-движка.
+
+Текущая цель — надёжно отслеживать **голову и обе кисти**. Полный скелет, реконструкция тела и IK не являются текущей задачей.
 
 ## Архитектура
 
-Используем гибридный подход: классические алгоритмы компьютерного зрения и геометрия Depth выполняют основную работу. Небольшие нейросети будут подключаться как необязательные уточняющие этапы, когда реальные измерения покажут их пользу.
+```text
+Kinect v1 / libfreenect
+        |
+        v
+DepthFrame (uint16, миллиметры) + factory intrinsics + timestamps
+        |
+        v
+3D back-projection / scene geometry
+        |-- RANSAC floor plane
+        |-- up to two plausible vertical room planes
+        |-- floor / wall filtering
+        v
+depth-adaptive 3D clustering
+        |
+        v
+person component selection by physical geometry
+        |-- head profile: cap -> neck -> shoulders
+        |-- safe 2D head fallback
+        |-- up to two unordered hand proposals
+        v
+calibrated XYZ -> temporal filtering / prediction
+        |
+        v
+head + unordered hands -> explicit H1/H2 LEFT/RIGHT calibration
+        |
+        v
+observed / predicted / lost + confidence
+```
 
-    Kinect 360 / libfreenect
-            |
-            v
-    DepthFrame (миллиметры)
-            |
-            v
-    OpenCV preprocessing + C++ depth geometry
-            |
-            +----> Head proposal ----> 3D XYZ ----> temporal tracking
-            |
-            +----> Hand proposals ---> 3D XYZ ----> anatomical ID association
-                                          |
-                                          v
-                               observed / predicted / lost
-                                          |
-                         +----------------+----------------+
-                         |                                 |
-                 optional ONNX CNN                 optional A2J
-                 head orientation                  cropped hand ROIs
+- **Поиск человека:** для кадров Kinect 640×480 строится разреженное облако точек; RANSAC оценивает пол и до двух вертикальных плоскостей помещения. Удаление стен ограничено проверкой физических размеров и заполненности, чтобы не принять человека за плоскость стены.
+- **Сегментация:** компоненты группируются по адаптивному расстоянию в 3D. Выбор человека учитывает физические размеры и геометрию, а не только площадь 2D-силуэта.
+- **Голова:** профиль по вертикальным полосам ищет верхнюю часть головы, сужение шеи и расширение плеч. Если профиль неубедителен или геометрия пола недоступна, используется резервная оценка по верхней части маски.
+- **Кисти:** текущий detector выдаёт до двух неупорядоченных геометрических предложений из границ маски человека. Это ещё не полноценная оценка ладони, запястья или суставов пальцев.
+- **Анатомические стороны:** LEFT/RIGHT назначаются отдельным этапом явной калибровки и 3D-временной ассоциации. Порядок кандидатов и половина изображения не используются как идентификатор.
+- **Временная устойчивость:** One Euro сглаживает координаты; краткое предсказание ограничено по времени, confidence уменьшается, выбросы отбрасываются, состояние переходит между observed / predicted / lost.
+- **ML/GPU:** нейросети и CUDA необязательны. Возможные будущие ONNX-модули уточняют уже найденные ROI, но не заменяют полноэкранный геометрический поиск.
 
-- 3D-геометрия Depth: разреженное облако точек, оценка пола и до двух вертикальных плоскостей комнаты, удаление фона.
-- Кластеризация по адаптивному физическому расстоянию в 3D и выбор человека по реальным размерам, а не по площади крупнейшего 2D-компонента.
-- Геометрические предложения головы и двух кистей строятся по маске выбранного человека; raised-hand ROI не ограничен только строками ниже головы.
-- One Euro уже используется для сглаживания отдельных треков; Kalman будет оцениваться для сопровождения и ассоциации.
-- CNN для Yaw / Pitch / Roll головы и A2J для суставов кисти/пальцев — будущие необязательные ONNX-модули.
-- Нейросети не заменяют полный поиск объектов: сначала геометрия находит кандидатов и ROI.
-- Жесты сначала строятся на геометрических признаках кисти; небольшой классификатор добавляется только при необходимости.
-- CUDA не обязательна. CPU — базовый путь; GPU/ONNX CUDA EP включается лишь после измеренного выигрыша.
+## Реальная запись Kinect
 
-## Что уже есть в C++
+В репозитории есть запись [recordings/kinect-1797746161537/](recordings/kinect-1797746161537/) и её архив. Она содержит 732 кадра Depth размером 640×480, заводские intrinsics Kinect и `recording.csv` с временными метками.
 
-- C++20 core, CMake, CTest, совместимость сборки с Clang/GCC.
-- Live Depth Viewer через существующие исходники third_party/libfreenect.
-- Захват Depth, отображение, FPS захвата и сохранение 16-битных PGM.
-- Непрерывная запись с метками времени в recording.csv.
-- Воспроизведение записанных последовательностей и offline-инспектор с диагностикой найденных плоскостей и физических размеров человека.
-- Сохранение intrinsics конкретного Kinect-сеанса.
-- Первый геометрический detector головы и до двух неупорядоченных кандидатов кистей.
-- Пересчёт кандидатов в XYZ в метрах.
-- Ручная анатомическая калибровка H1/H2 и ассоциация LEFT/RIGHT по 3D-движению.
-- One Euro, ограниченное предсказание, confidence и состояния observed / predicted / lost.
-- Интегрированный DepthTrackingPipeline, используемый Viewer и sequence inspector.
+Результат нативного C++ replay в GitHub Actions от 20 декабря 2026 года (коммит `b7c5e6e`, run [50596737511](https://github.com/zont-sys/driver4vr-for-stas/actions/runs/50596737511)):
 
-Это базовая реализация, а не подтверждение точности на реальном человеке. Пять основных задач ещё нужно измерить на реальных записях Kinect: качество головы, поднятые руки, координаты, пересечения рук и восстановление после потери.
+| Проверка | Результат |
+| --- | ---: |
+| Обработано кадров | 732 / 732 |
+| Найден человек (`body=yes`) | 725 / 732 — 99,04% |
+| Есть предложение головы | 725 / 732 — 99,04% |
+| Возвращено два кандидата кистей | 725 / 732 — 99,04% |
+| Использован 3D-профиль головы | 535 / 732 — 73,09% |
 
-**Перенос ещё не завершён по функциям.** Python-код уже перемещён в legacy/, но JSON/UDP output, конфигурационная UI, ONNX-модели, Windows backend и прежний BodySolver/IK ещё не портированы. Они перечислены в PLAN.md; в runtime не будет зависимости от Python.
+Человек и голова потеряны в семи кадрах: `depth_000424.pgm`, `depth_000425.pgm`, `depth_000443.pgm`, `depth_000444.pgm`, `depth_000446.pgm`, `depth_000447.pgm`, `depth_000448.pgm`. Их причины требуют отдельного анализа.
+
+Три вручную размеченных контрольных кадра проходят проверку широких диапазонов физических размеров:
+
+| Кадр | Ширина × высота × глубина |
+| --- | ---: |
+| `depth_000001.pgm` | 479 × 1362 × 211 мм |
+| `depth_000366.pgm` | 524 × 1506 × 442 мм |
+| `depth_000732.pgm` | 633 × 1364 × 256 мм |
+
+Это **проверка наличия выбранного 3D-компонента и разумных габаритов**, а не ground-truth оценка точности головы/кистей. Два hand candidates не означают, что обе кисти правильно локализованы во всех позах, а стабильность LEFT/RIGHT должна валидироваться отдельно. Профиль головы применяется не на каждом кадре; fallback намеренно сохраняется.
 
 ## Сборка на CachyOS / Arch Linux
 
-Установить зависимости:
+Зависимости:
 
-    sudo pacman -S --needed clang lld cmake ninja pkgconf libusb opencv
+```sh
+sudo pacman -S --needed clang lld cmake ninja pkgconf libusb opencv
+```
 
-Сборка через Clang:
+Сборка Clang:
 
-    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-engine-clang \
-      -G Ninja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_C_COMPILER=clang \
-      -DCMAKE_CXX_COMPILER=clang++ \
-      -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld"
+```sh
+CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-engine-clang \
+  -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld"
 
-    cmake --build build/cpp-engine-clang -j"$(nproc)"
-    ctest --test-dir build/cpp-engine-clang --output-on-failure
+cmake --build build/cpp-engine-clang -j"$(nproc)"
+ctest --test-dir build/cpp-engine-clang --output-on-failure
+```
 
-Для GCC используй отдельный каталог сборки:
+GCC используй в отдельном каталоге:
 
-    CC=gcc CXX=g++ cmake -S cpp-engine -B build/cpp-engine-gcc \
-      -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build build/cpp-engine-gcc -j"$(nproc)"
-    ctest --test-dir build/cpp-engine-gcc --output-on-failure
+```sh
+CC=gcc CXX=g++ cmake -S cpp-engine -B build/cpp-engine-gcc \
+  -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/cpp-engine-gcc -j"$(nproc)"
+ctest --test-dir build/cpp-engine-gcc --output-on-failure
+```
 
 ## Kinect Viewer
 
-Перед запуском установи udev-правила:
+Установи udev-правила и переподключи камеру:
 
-    sudo install -Dm644 third_party/libfreenect/platform/linux/udev/51-kinect.rules \
-      /etc/udev/rules.d/51-kinect.rules
-    sudo udevadm control --reload-rules
-    sudo udevadm trigger
+```sh
+sudo install -Dm644 third_party/libfreenect/platform/linux/udev/51-kinect.rules \
+  /etc/udev/rules.d/51-kinect.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
 
-Отключи и снова подключи Kinect. Закрой другие программы, использующие камеру, затем запусти:
+Закрой программы, которые уже используют Kinect, и запусти:
 
-    ./build/cpp-engine-clang/driver4vr_kinect_viewer
+```sh
+./build/cpp-engine-clang/driver4vr_kinect_viewer
+```
 
 | Клавиша | Действие |
-|---|---|
+| --- | --- |
 | R | Начать / остановить непрерывную запись |
 | S | Сохранить один Depth-кадр |
 | C | Начать калибровку ID кистей |
-| 1 | Обозначить H1 как анатомическую LEFT |
-| 2 | Обозначить H2 как анатомическую LEFT |
+| 1 / 2 | Указать, какой кандидат является анатомической LEFT-кистью |
 | Q / Esc | Выход |
 
-Во время калибровки держи обе кисти видимыми и разнесёнными. Вторая кисть назначается RIGHT. Приложение не определяет анатомическую сторону по половине изображения. При неоднозначности оно не должно угадывать ID.
+Во время калибровки обе кисти должны быть видимы и разнесены. При неоднозначности движок не должен угадывать анатомическую сторону.
 
-Запись сохраняется в recordings/kinect-<session-id>/:
-- depth_000001.pgm — исходная 16-битная глубина в миллиметрах;
-- camera_intrinsics.txt — intrinsics по заводской калибровке Kinect;
-- recording.csv — индекс кадра, timestamp Kinect и монотонный timestamp прихода.
+## Запись и offline-проверка
 
-## Offline-инспекция
+Viewer сохраняет сессию в `recordings/kinect-<session-id>/`:
+- `depth_000001.pgm` — исходная 16-битная глубина в миллиметрах;
+- `camera_intrinsics.txt` — intrinsics depth-камеры Kinect;
+- `recording.csv` — имя файла, индекс кадра, timestamp сенсора и монотонный timestamp прихода.
 
-    ./build/cpp-engine-clang/driver4vr_depth_sequence_inspect \
-      recordings/kinect-<session-id>
+Инспекция всех кадров:
 
-Для повторения последовательности добавь --loop. Инспектор показывает количество найденных плоскостей комнаты, состояние floor geometry, физические размеры выбранного человека, head proposal, неупорядоченные кандидаты рук, confidence и XYZ по каждому кадру. Это основной способ проверить всю запись без подключённого Kinect.
+```sh
+./build/cpp-engine-clang/driver4vr_depth_sequence_inspect \
+  recordings/kinect-<session-id> > tracking-report.txt
+```
+
+Автоматическая проверка наличия человека на всех записях, имеющих `recording.csv`:
+
+```sh
+python3 tools/verify_person_recordings.py \
+  --inspector build/cpp-engine-clang/driver4vr_depth_sequence_inspect \
+  --recordings recordings \
+  --reports build/kinect-recording-reports \
+  --min-body-detection-ratio 0.95
+```
+
+Для каждой записи нужен `person_presence.csv` с контрольными кадрами. Формат и правила разметки описаны в [recordings/README.md](recordings/README.md). При ошибке валидатор возвращает ненулевой exit code. GitHub Actions запускает его на Clang после unit-тестов и прикладывает подробный per-frame отчёт как artifact.
 
 ## Структура репозитория
 
-    cpp-engine/                 Основной C++20 runtime
-    third_party/libfreenect/    Исходники OpenKinect без изменения upstream-структуры
-    scripts/                    Linux helper scripts
-    legacy/                     Архив старого Python-приложения, тестов и моделей
-    PLAN.md                     Актуальный C++ roadmap
-    REFERENCES.md               Библиотеки и исследования для C++ архитектуры
+```text
+cpp-engine/                 Поддерживаемый C++20 runtime
+recordings/                 Реальные записи Depth и разметка проверочных кадров
+tools/                      Инструменты валидации записей
+third_party/libfreenect/    Vendored OpenKinect capture backend
+legacy/                     Архив Python-прототипа, моделей и старых экспериментов
+PLAN.md                     Актуальный C++ roadmap и статус проверки
+REFERENCES.md               Внешние алгоритмы и библиотеки
+```
 
-Python-примеры внутри third_party/libfreenect принадлежат upstream-проекту и не используются Driver4VR runtime.
+Состояние реализации и следующие задачи: [PLAN.md](PLAN.md). Источники алгоритмов: [REFERENCES.md](REFERENCES.md).
