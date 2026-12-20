@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@ struct PixelSample {
     std::uint16_t depth{};
 };
 
+float median_coordinate(std::vector<float>& values);
 
 struct HeadProfile {
     std::vector<PixelSample> pixels;
