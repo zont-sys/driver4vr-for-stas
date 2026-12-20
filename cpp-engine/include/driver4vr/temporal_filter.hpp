@@ -15,6 +15,8 @@ struct TemporalFilterConfig {
     double confidence_decay_tau_s{0.12};
     float min_measurement_confidence{0.05F};
     TimestampNs max_prediction_ns{200'000'000ULL};
+    TimestampNs max_reacquisition_gap_ns{600'000'000ULL};
+    float reacquisition_max_step_m{0.20F};
 };
 
 // Timestamp-aware One Euro position filter with bounded constant-velocity
