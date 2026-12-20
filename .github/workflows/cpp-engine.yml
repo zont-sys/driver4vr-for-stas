@@ -32,6 +32,9 @@ jobs:
             cxx_compiler: clang++
 
     steps:
+      - name: Configure SHA-256 Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Check out repository
         uses: actions/checkout@v4
         with:
