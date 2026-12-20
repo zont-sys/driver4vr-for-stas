@@ -93,31 +93,31 @@
 
 **This is the main near-term goal. Track only the head and the two hands first. Do not spend this phase on body reconstruction, full skeleton completion, or IK.**
 
-1. [ ] **Head detection on the depth map.**
+1. [x] **Head detection on the depth map — first geometric baseline implemented.** The C++ detector estimates the head from a body-relative upper-central silhouette cap, with confidence and an absent/lost result. [ ] Validate across real users, body positions, occlusions, and raised-arm poses.
    - Detect and segment the head from Kinect depth using depth discontinuities, connected regions, shape/size constraints, and temporal continuity.
    - Use torso/upper-body context only as a spatial prior; do not make the head detector depend on a neural network or on one fixed image coordinate.
    - Reject background components and invalid depth; expose a confidence score and an explicit lost state.
    - Validate head position first. Treat yaw/pitch/roll as unavailable or low-confidence until a separate estimator is validated on real labelled Kinect recordings.
 
-2. [ ] **Detect both hands, including hands raised above the head.**
+2. [x] **Detect both hands, including hands raised above the head — unordered candidate baseline implemented.** The detector searches silhouette boundary extremities over the full usable vertical range and returns up to two candidates without assigning anatomical IDs. [ ] Validate hands near the face/torso, bent elbows, hands directly overhead, and partial occlusions on real recordings.
    - Search the full valid body workspace; do not clip the hand search region below the head or assume hands must remain at shoulder height.
    - Detect left and right hand candidates independently of their final anatomical identity. Use depth segmentation, contours/shape and local arm/wrist context.
    - Handle partial occlusion, hands near the face, hands near the torso, and hands leaving/re-entering the field of view.
    - Keep the detector modular so an optional model such as A2J can later refine a cropped hand ROI without becoming responsible for full-frame discovery.
 
-3. [ ] **Calculate reliable 3D positions.**
+3. [x] **Calculate 3D positions from calibrated depth.** Candidate XYZ is computed from median local depth and session-specific Kinect factory intrinsics saved by the live viewer. [ ] Verify metric accuracy with known targets at multiple distances and image locations.
    - Convert each head/hand detection from pixel coordinates and depth to calibrated camera-space XYZ.
    - Use validated Kinect intrinsics/registration or the corresponding libfreenect camera-to-world conversion; document coordinate axes, origin, units, and sign conventions.
    - Reject zero/invalid depth and out-of-range points. Report position confidence separately from any orientation estimate.
    - Test known targets at multiple distances and image locations; do not treat provisional focal lengths as final calibration.
 
-4. [ ] **Maintain stable anatomical left/right hand IDs through crossings.**
+4. [x] **Maintain calibrated anatomical left/right hand IDs through crossings — association baseline implemented.** A calibration pose assigns the semantic IDs; 3D motion prediction associates unordered candidates and flags ambiguous matches instead of guessing. Synthetic crossing tests added. [ ] Validate crossings, overlap, and long occlusion on real Kinect sequences.
    - Establish anatomical identity during a short calibration pose, then maintain it with temporal track association using 3D position, velocity, depth, hand/arm context, and track history.
    - Never assign anatomical left/right using image halves, screen X alone, or a per-frame nearest-candidate rule.
    - When hands cross, overlap, or become occluded, preserve track identity using prediction and association gates.
    - When identity is genuinely ambiguous, mark it uncertain/lost rather than silently swapping left and right.
 
-5. [ ] **Filter jitter and handle missing frames/occlusion.**
+5. [x] **Filter jitter and handle missing frames/occlusion — temporal baseline implemented.** The One Euro tracker smooths positions, bounds short-term prediction, decays confidence, rejects large jumps, and transitions through observed/predicted/lost. Synthetic tests added. [ ] Tune filter constants against recorded Kinect movement, measure jitter/lag, and add controlled reacquisition tests on real sequences.
    - Add timestamp-aware filtering (evaluate One Euro and Kalman-style filters) with configurable parameters and velocity limits.
    - Adapt smoothing to movement speed: suppress sensor jitter while keeping fast hand motion responsive.
    - Maintain bounded short-term prediction during brief missing detections, decay confidence with elapsed time, and transition explicitly through observed/predicted/lost states.
