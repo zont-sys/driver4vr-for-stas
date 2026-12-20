@@ -11,7 +11,7 @@ The native runtime is written in C++20. The existing Python application remains 
 - Approximate pinhole back-projection to metres.
 - CTest unit test and JSON diagnostic executable.
 - Live Kinect v1 depth capture through the repository's existing vendored libfreenect source.
-- OpenCV depth viewer with a colour-mapped 640x480 millimetre stream, capture FPS, render time, and frame age.
+- OpenCV depth viewer with a colour-mapped 640x480 millimetre stream, callback-measured capture FPS, render-preparation time, and callback-to-display frame age.
 - Saving individual raw 16-bit depth frames as PGM for repeatable offline analysis.
 
 The viewer is a capture/debugging tool, not a head/hand tracker. It does not infer anatomical left/right, head orientation, gestures, or body pose. Those stages will be implemented and validated separately against real Kinect recordings.
@@ -52,7 +52,7 @@ Press **S** to save the current depth frame. Files are written under `recordings
 
     ./build/cpp-engine-clang-viewer/driver4vr_depth_inspect recordings/kinect-<session-id>/depth_000001.pgm
 
-Press **Q** or **Esc** to close the viewer. Invalid depth pixels are shown as black. The displayed FPS is the measured incoming frame rate; render time is the host-side colourisation/render preparation time, and frame age is the time elapsed since the callback delivered that frame. These measurements do not represent calibrated sensor-to-display latency.
+Press **Q** or **Esc** to close the viewer. Invalid depth pixels are shown as black. The displayed Capture FPS is counted in the libfreenect depth callback, not inferred from GUI refreshes. Render time is host-side colourisation/render preparation time, and frame age is the time elapsed since the callback delivered that frame. These measurements do not represent calibrated sensor-to-display latency.
 
 ## C++ core without the live viewer
 
@@ -61,6 +61,12 @@ On platforms without the live Linux viewer dependencies, the dependency-free cor
     cmake -S cpp-engine -B build/cpp-engine-core -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF -DCMAKE_BUILD_TYPE=Release
     cmake --build build/cpp-engine-core -j
     ctest --test-dir build/cpp-engine-core --output-on-failure
+
+## Performance notes
+
+- The depth callback reuses its frame buffer after the first frame instead of assigning a fresh vector on every capture.
+- Capture FPS is measured at callback arrival, independently of the OpenCV window refresh rate.
+- Keep the capture callback short; image conversion, drawing, and disk writes stay outside it.
 
 ## Architecture rules
 
