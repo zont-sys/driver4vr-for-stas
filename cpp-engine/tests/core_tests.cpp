@@ -162,6 +162,40 @@ int main() {
         require(detached_anchors.hands.size() == 2,
                 "detached raised arm components should still yield two hand proposals");
 
+        // A smooth room-depth gradient must not chain across the whole
+        // image and outvote a smaller, isolated person silhouette.
+        DepthFrame gradient_background{160, 120, std::vector<std::uint16_t>(160 * 120)};
+        for (std::size_t y = 0; y < gradient_background.height; ++y) {
+            for (std::size_t x = 0; x < gradient_background.width; ++x) {
+                gradient_background.depth_mm[y * gradient_background.width + x] =
+                    static_cast<std::uint16_t>(2600 + x * 5);
+            }
+        }
+        const auto fill_gradient_person = [&gradient_background](
+            int x0, int y0, int x1, int y1, std::uint16_t depth) {
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    gradient_background.depth_mm[
+                        static_cast<std::size_t>(y) * gradient_background.width +
+                        static_cast<std::size_t>(x)] = depth;
+                }
+            }
+        };
+        fill_gradient_person(72, 12, 88, 30, 1800);
+        fill_gradient_person(68, 28, 92, 82, 1800);
+        fill_gradient_person(26, 40, 72, 47, 1800);
+        fill_gradient_person(88, 40, 134, 47, 1800);
+        fill_gradient_person(70, 80, 78, 115, 1800);
+        fill_gradient_person(82, 80, 90, 115, 1800);
+        const auto gradient_anchors = anchor_detector.detect(
+            gradient_background, person_intrinsics);
+        require(gradient_anchors.body_found,
+                "person must remain detectable in front of a smooth depth-gradient background");
+        require(gradient_anchors.head.has_value(),
+                "depth-gradient background must not replace the head proposal");
+        require(gradient_anchors.head->center_y_px < 40.0F,
+                "head proposal must stay on the person rather than the background");
+
         SegmentationConfig area_filter;
         area_filter.min_area = 37;
         area_filter.max_area = 100;
