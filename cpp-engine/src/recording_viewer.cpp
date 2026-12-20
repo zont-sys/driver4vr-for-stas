@@ -313,11 +313,11 @@ ReportStats export_full_report(
             << "- Frames using 3D head profile: " << stats.head_profile
             << '/' << stats.frames << " (" << profile_rate << "%)\n"
             << "- OnlyKinect detector person tracks present: " << stats.upstream_detected_frames
-            << '/' << stats.frames << " (" << upstream_detected_rate << "%)\\n"
+            << '/' << stats.frames << " (" << upstream_detected_rate << "%)\n"
             << "- OnlyKinect body segmentation present: " << stats.upstream_segmented_frames
-            << '/' << stats.frames << " (" << upstream_segmented_rate << "%)\\n"
+            << '/' << stats.frames << " (" << upstream_segmented_rate << "%)\n"
             << "- OnlyKinect skeleton estimator returned a skeleton: " << stats.upstream_skeleton_frames
-            << '/' << stats.frames << " (" << upstream_skeleton_rate << "%)\\n"
+            << '/' << stats.frames << " (" << upstream_skeleton_rate << "%)\n"
             << "- OnlyKinect upper-body skeletons valid: " << stats.upper_body_frames
             << '/' << stats.frames << " (" << skeleton_rate << "%)\n"
             << "- Frames with stable anatomical arm chains: " << stats.anatomical_side_frames
