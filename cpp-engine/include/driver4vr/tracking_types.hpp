@@ -103,6 +103,10 @@ struct UpperBodySkeleton {
 };
 
 [[nodiscard]] bool valid_tracked_point(const TrackedPoint& point) noexcept;
+// Select the freshest usable observation while preferring observed over predicted.
+// The preferred source wins ties; a lost/invalid preferred point never erases a usable fallback.
+[[nodiscard]] TrackedPoint prefer_tracked_point(
+    const TrackedPoint& fallback, const TrackedPoint& preferred) noexcept;
 [[nodiscard]] bool valid_tracked_head(const TrackedHead& head) noexcept;
 [[nodiscard]] const char* to_string(TrackId id) noexcept;
 [[nodiscard]] const char* to_string(TrackingState state) noexcept;
