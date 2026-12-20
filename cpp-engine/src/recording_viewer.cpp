@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -684,7 +685,7 @@ private:
         last_timestamp_ns_ = 0;
         latest_timestamp_ns_ = 0;
         latest_metadata_.reset();
-        playing_ = true;
+        playing_ = !annotation_mode_;
         status_message_.clear();
         if (!advance_frame()) {
             throw std::runtime_error("Could not restart recording.");
