@@ -264,21 +264,6 @@ int main() {
                 fill_scene_pixel(x, y, static_cast<std::uint16_t>(curved_depth));
             }
         }
-        DepthSceneModel room_scene_model;
-        const auto room_components = find_depth_components(
-            room_scene, room_intrinsics, anchor_config.segmentation, &room_scene_model);
-        std::cerr << "Room scene: planes=" << room_scene_model.planes.size()
-                  << " floor=" << room_scene_model.floor_valid
-                  << " components=" << room_components.size() << '\\n';
-        for (std::size_t i = 0; i < std::min<std::size_t>(room_components.size(), 8); ++i) {
-            const auto& component = room_components[i];
-            std::cerr << "  component[" << i << "] area=" << component.area
-                      << " box=" << component.min_x << ',' << component.min_y << '-'
-                      << component.max_x << ',' << component.max_y
-                      << " size_mm=" << component.physical_width_mm << ','
-                      << component.physical_height_mm << ',' << component.physical_depth_mm
-                      << " floor_max=" << component.max_height_above_floor_mm << "\\n";
-        }
         DepthAnchorDetector scene_detector(anchor_config);
         const auto scene_anchors = scene_detector.detect(room_scene, room_intrinsics);
         require(scene_anchors.body_found,
