@@ -1,0 +1,41 @@
+#pragma once
+
+#include "driver4vr/depth_frame.hpp"
+
+#include <cstddef>
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+namespace driver4vr {
+
+// Deterministic, offline playback of a directory containing PGM depth frames.
+// Files are read in lexicographical filename order. Use zero-padded frame names
+// (for example depth_000001.pgm) to preserve numeric capture order.
+class PgmSequenceSource {
+public:
+    explicit PgmSequenceSource(std::filesystem::path directory, bool loop = false);
+
+    // Returns the next frame, or std::nullopt after the final frame when loop=false.
+    // Throws if a frame cannot be decoded or its dimensions differ from the sequence.
+    [[nodiscard]] std::optional<DepthFrame> next();
+
+    void rewind() noexcept;
+
+    [[nodiscard]] std::size_t frame_count() const noexcept { return files_.size(); }
+    [[nodiscard]] std::size_t frames_read() const noexcept { return frames_read_; }
+    [[nodiscard]] const std::filesystem::path& current_path() const noexcept { return current_path_; }
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
+
+private:
+    std::filesystem::path directory_;
+    std::vector<std::filesystem::path> files_;
+    std::filesystem::path current_path_;
+    std::size_t next_index_{0};
+    std::size_t frames_read_{0};
+    bool loop_{false};
+    std::optional<std::size_t> expected_width_;
+    std::optional<std::size_t> expected_height_;
+};
+
+} // namespace driver4vr
