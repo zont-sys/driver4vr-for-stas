@@ -297,6 +297,76 @@ std::size_t count_plane_support(
         }));
 }
 
+bool is_plausible_wall(
+    const DepthPlane& plane,
+    const std::vector<SampledPoint>& points,
+    const std::vector<std::size_t>& candidates,
+    const Point3f& up_normal) {
+    constexpr float cell_size_mm = 100.0F;
+    const Point3f side = normalized(cross(up_normal, plane.normal));
+    if (length(side) < 0.5F) {
+        return false;
+    }
+
+    float min_side = std::numeric_limits<float>::max();
+    float max_side = -std::numeric_limits<float>::max();
+    float min_height = std::numeric_limits<float>::max();
+    float max_height = -std::numeric_limits<float>::max();
+    std::vector<std::pair<float, float>> inlier_positions;
+    inlier_positions.reserve(candidates.size() / 4);
+
+    for (const auto index : candidates) {
+        const auto& point = points[index];
+        if (std::abs(plane_distance(plane, point)) > 45.0F) {
+            continue;
+        }
+        const Point3f position{point.x_mm, point.y_mm, point.z_mm};
+        const float side_position = dot(side, position);
+        const float height_position = dot(up_normal, position);
+        min_side = std::min(min_side, side_position);
+        max_side = std::max(max_side, side_position);
+        min_height = std::min(min_height, height_position);
+        max_height = std::max(max_height, height_position);
+        inlier_positions.emplace_back(side_position, height_position);
+    }
+
+    const float wall_width = max_side - min_side;
+    const float wall_height = max_height - min_height;
+    if (wall_width < 1500.0F || wall_height < 800.0F ||
+        inlier_positions.size() < 150) {
+        return false;
+    }
+
+    const auto cells_wide = static_cast<std::size_t>(
+        std::floor(wall_width / cell_size_mm) + 1.0F);
+    const auto cells_high = static_cast<std::size_t>(
+        std::floor(wall_height / cell_size_mm) + 1.0F);
+    if (cells_wide == 0 || cells_high == 0 ||
+        cells_wide > 1000 || cells_high > 1000) {
+        return false;
+    }
+
+    std::vector<std::uint8_t> occupied(cells_wide * cells_high, 0);
+    std::size_t used_cells = 0;
+    for (const auto& position : inlier_positions) {
+        const auto x = std::min(
+            cells_wide - 1,
+            static_cast<std::size_t>((position.first - min_side) / cell_size_mm));
+        const auto y = std::min(
+            cells_high - 1,
+            static_cast<std::size_t>((position.second - min_height) / cell_size_mm));
+        auto& cell = occupied[y * cells_wide + x];
+        if (cell == 0) {
+            cell = 1;
+            ++used_cells;
+        }
+    }
+
+    const float coverage = static_cast<float>(used_cells) /
+                           static_cast<float>(cells_wide * cells_high);
+    return coverage >= 0.45F;
+}
+
 void estimate_scene_planes(
     const std::vector<SampledPoint>& points,
     std::size_t frame_width,
@@ -344,7 +414,8 @@ void estimate_scene_planes(
             points, remaining, &model.up_normal,
             320, 45.0F, minimum_wall_support,
             static_cast<std::uint32_t>(0x91e1U + wall * 7919U));
-        if (!fit.valid) {
+        if (!fit.valid ||
+            !is_plausible_wall(fit.plane, points, remaining, model.up_normal)) {
             break;
         }
 
