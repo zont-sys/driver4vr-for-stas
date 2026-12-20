@@ -57,7 +57,10 @@ bool valid_config(const TemporalFilterConfig& config) noexcept {
            std::isfinite(config.min_measurement_confidence) &&
            config.min_measurement_confidence > 0.0F &&
            config.min_measurement_confidence <= 1.0F &&
-           config.max_prediction_ns > 0;
+           config.max_prediction_ns > 0 &&
+           config.max_reacquisition_gap_ns >= config.max_prediction_ns &&
+           std::isfinite(config.reacquisition_max_step_m) &&
+           config.reacquisition_max_step_m > 0.0F;
 }
 
 } // namespace
@@ -97,8 +100,44 @@ TrackedPoint TemporalPointTracker::update(
 
     const bool prediction_expired = initialized_ &&
         (timestamp_ns - last_observed_ns_ > config_.max_prediction_ns);
-    if (!initialized_ || last_state_ == TrackingState::Lost || prediction_expired) {
+    if (!initialized_) {
         initialized_ = true;
+        previous_raw_ = measurement_m;
+        derivative_filtered_ = {};
+        filtered_position_ = measurement_m;
+        last_output_position_ = measurement_m;
+        last_observed_position_ = measurement_m;
+        velocity_mps_ = {};
+        last_observed_confidence_ = confidence;
+        last_observed_ns_ = timestamp_ns;
+        last_update_ns_ = timestamp_ns;
+        has_timestamp_ = true;
+        last_state_ = TrackingState::Observed;
+        return make_output(measurement_m, confidence, timestamp_ns, TrackingState::Observed);
+    }
+
+    if (last_state_ == TrackingState::Lost || prediction_expired) {
+        const TimestampNs gap_ns = timestamp_ns - last_observed_ns_;
+        const Point3f previous_output = last_output_position_;
+        if (gap_ns <= config_.max_reacquisition_gap_ns) {
+            Point3f reacquisition_step = subtract(measurement_m, previous_output);
+            clamp_magnitude(reacquisition_step, config_.reacquisition_max_step_m);
+            last_output_position_ = add(previous_output, reacquisition_step);
+            filtered_position_ = measurement_m;
+            previous_raw_ = measurement_m;
+            derivative_filtered_ = {};
+            velocity_mps_ = {};
+            last_observed_position_ = measurement_m;
+            last_observed_confidence_ = confidence;
+            last_observed_ns_ = timestamp_ns;
+            last_update_ns_ = timestamp_ns;
+            has_timestamp_ = true;
+            last_state_ = TrackingState::Observed;
+            return make_output(last_output_position_, confidence * 0.75F,
+                               timestamp_ns, TrackingState::Observed);
+        }
+
+        // A very long disappearance is a new track, not a short reacquisition.
         previous_raw_ = measurement_m;
         derivative_filtered_ = {};
         filtered_position_ = measurement_m;
