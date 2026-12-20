@@ -69,7 +69,24 @@ Controls: **H** selects the head center; **L** selects the anatomical left hand;
 
 The hand layout uses 21 points: wrist at index 0, thumb at 1–4, index at 5–8, middle at 9–12, ring at 13–16 and pinky at 17–20. Label the visible anatomical landmarks, not the current H1/H2 proposal numbers. The viewer stores pixel coordinates, a local median depth sample when available, and camera-space XYZ computed from this recording's intrinsics. Invalid depth does not discard the 2D label. An `occluded` point is explicitly different from an unlabelled point.
 
-The CSV is a long-form annotation file with one row per labelled landmark and frame. It contains no automatic pseudo-labels. Existing labels are loaded on startup and are preserved when adding points to other frames. Only inspected frames should be labelled; do not mark a detector miss as a negative human example. The root `.gitignore` allows `landmarks.csv` and `person_presence.csv` to be committed while keeping raw recording payloads ignored.
+The CSV is a long-form annotation file with one row per labelled landmark and frame. It contains no automatic pseudo-labels. Existing labels are loaded on startup and are preserved when adding points to other frames. Only inspected frames should be labelled; do not mark a detector miss as a negative human example. The root `.gitignore` allows `landmarks.csv` and `person_presence.csv` to be committed while keeping raw recording payloads ignored. The annotation CSV is deliberately stored as a separate sidecar; do not rebuild or replace the 40 MB recording ZIP just to publish labels.
+
+After annotating, publish only the label file:
+
+```sh
+git status --short -- recordings/<recording-name>/landmarks.csv
+git add recordings/<recording-name>/landmarks.csv
+git commit -m "data: add Kinect landmark annotations"
+git push
+```
+
+If Git still reports the file as ignored, inspect the matching rule before staging it:
+
+```sh
+git check-ignore -v recordings/<recording-name>/landmarks.csv
+```
+
+The archive audit checks the expanded recording's `landmarks.csv` first and only falls back to a CSV embedded in the ZIP. A missing sidecar is reported as a dataset-readiness failure; it does not mean the local annotation file is incorrect.
 
 Validate the file before using it for training:
 
