@@ -12,7 +12,8 @@ std::vector<Component2D> find_depth_components(
     if (!valid_camera_intrinsics(intrinsics))
         throw std::invalid_argument("Camera intrinsics are invalid for a 640x480 Kinect depth image");
     if (config.min_depth_mm == 0 || config.max_depth_mm <= config.min_depth_mm ||
-        config.min_area == 0 || config.max_area < config.min_area)
+        config.min_area == 0 || config.max_area < config.min_area ||
+        config.max_component_depth_span_mm == 0)
         throw std::invalid_argument("Invalid segmentation configuration");
 
     const auto width = frame.width, height = frame.height;
@@ -35,6 +36,8 @@ std::vector<Component2D> find_depth_components(
             depths.clear();
             queue.push_back(start);
             std::size_t min_x=x, max_x=x, min_y=y, max_y=y;
+            std::uint16_t component_min_depth = start_depth;
+            std::uint16_t component_max_depth = start_depth;
             double sum_x=0.0, sum_y=0.0;
             for (std::size_t head=0; head<queue.size(); ++head) {
                 const auto index=queue[head], px=index%width, py=index/width;
@@ -52,7 +55,13 @@ std::vector<Component2D> find_depth_components(
                     const auto nd=frame.depth_mm[ni];
                     if (nd<config.min_depth_mm || nd>config.max_depth_mm ||
                         std::abs(static_cast<int>(nd)-static_cast<int>(value))>120) continue;
+                    const auto next_min_depth = std::min(component_min_depth, nd);
+                    const auto next_max_depth = std::max(component_max_depth, nd);
+                    if (static_cast<unsigned int>(next_max_depth - next_min_depth) >
+                        config.max_component_depth_span_mm) continue;
                     visited[ni]=1; queue.push_back(ni);
+                    component_min_depth = next_min_depth;
+                    component_max_depth = next_max_depth;
                 }
             }
             const auto area=queue.size();
