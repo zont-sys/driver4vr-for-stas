@@ -57,6 +57,20 @@ Press E to replay the entire session and export:
 
 The report defaults to recording-reports/<recording-name>/. It is generated from a fresh full replay, not just the frames viewed since opening the window.
 
+## Manual head and hand landmarks
+
+Press **A** in the offline GUI to pause playback and enter annotation mode. Click the selected point directly on the native-resolution Depth image. Labels are auto-saved to:
+
+```
+recordings/<recording-name>/landmarks.csv
+```
+
+Controls: **H** selects the head center; **L** selects the anatomical left hand; **T** selects the anatomical right hand; **TAB** switches sides; **0–9** selects the corresponding hand-point index; **[ / ]** moves through indices 0–20; **I** marks the selected point occluded; **C** clears the selected point; **S** saves explicitly; **A** exits annotation mode.
+
+The hand layout uses 21 points: wrist at index 0, thumb at 1–4, index at 5–8, middle at 9–12, ring at 13–16 and pinky at 17–20. Label the visible anatomical landmarks, not the current H1/H2 proposal numbers. The viewer stores pixel coordinates, a local median depth sample when available, and camera-space XYZ computed from this recording's intrinsics. Invalid depth does not discard the 2D label. An `occluded` point is explicitly different from an unlabelled point.
+
+The CSV is a long-form annotation file with one row per labelled landmark and frame. It contains no automatic pseudo-labels. Existing labels are loaded on startup and are preserved when adding points to other frames. Only inspected frames should be labelled; do not mark a detector miss as a negative human example. The root `.gitignore` allows `landmarks.csv` and `person_presence.csv` to be committed while keeping raw recording payloads ignored.
+
 For headless export, without opening OpenCV GUI:
 
     ./build/cpp-recording-viewer/driver4vr_recording_viewer \
