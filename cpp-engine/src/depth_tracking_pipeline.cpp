@@ -1,5 +1,7 @@
 #include "driver4vr/depth_tracking_pipeline.hpp"
 
+#include <chrono>
+
 namespace driver4vr {
 
 DepthTrackingPipeline::DepthTrackingPipeline(DepthTrackingConfig config)
@@ -21,9 +23,14 @@ DepthTrackingFrame DepthTrackingPipeline::process(
     const DepthFrame& frame,
     const CameraIntrinsics& intrinsics,
     TimestampNs timestamp_ns) {
+    const auto pipeline_start = std::chrono::steady_clock::now();
+    const auto detector_start = std::chrono::steady_clock::now();
     const auto candidates = detector_.detect(frame, intrinsics);
+    const float anchor_detector_ms = std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - detector_start).count();
 
     DepthTrackingFrame result;
+    result.depth_anchor_detector_ms = anchor_detector_ms;
     result.body_found = candidates.body_found;
     result.body_area = candidates.body_area;
     result.body_size_valid = candidates.floor_geometry_valid;
@@ -65,6 +72,11 @@ DepthTrackingFrame DepthTrackingPipeline::process(
         candidates.body_max_x_px, candidates.body_max_y_px);
     result.onlykinect_quality_level = onlykinect_skeleton_.quality_level();
     result.onlykinect_average_frame_ms = onlykinect_skeleton_.average_frame_ms();
+    const auto onlykinect_timing = onlykinect_skeleton_.timings();
+    result.onlykinect_input_conversion_ms = onlykinect_timing.input_conversion_ms;
+    result.onlykinect_detector_ms = onlykinect_timing.detector_ms;
+    result.onlykinect_estimator_ms = onlykinect_timing.estimator_ms;
+    result.onlykinect_total_ms = onlykinect_timing.total_ms;
 
     if (result.upper_body.valid &&
         result.upper_body.head.point.state != TrackingState::Lost) {
@@ -81,6 +93,8 @@ DepthTrackingFrame DepthTrackingPipeline::process(
         result.hand_identity_ambiguous = false;
     }
 
+    result.pipeline_total_ms = std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - pipeline_start).count();
     return result;
 }
 
