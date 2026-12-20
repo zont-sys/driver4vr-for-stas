@@ -16,8 +16,10 @@ std::vector<Component2D> find_depth_components(
     const auto width = frame.width, height = frame.height;
     std::vector<std::uint8_t> visited(width * height, 0);
     std::vector<std::size_t> queue;
+    std::vector<std::uint16_t> depths;
     std::vector<Component2D> result;
     queue.reserve(2048);
+    depths.reserve(2048);
     constexpr int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
     constexpr int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
 
@@ -27,10 +29,11 @@ std::vector<Component2D> find_depth_components(
             const auto start_depth = frame.depth_mm[start];
             if (visited[start] || start_depth < config.min_depth_mm || start_depth > config.max_depth_mm) continue;
             visited[start] = 1;
-            queue.clear(); queue.push_back(start);
+            queue.clear();
+            depths.clear();
+            queue.push_back(start);
             std::size_t min_x=x, max_x=x, min_y=y, max_y=y;
             double sum_x=0.0, sum_y=0.0;
-            std::vector<std::uint16_t> depths; depths.reserve(256);
             for (std::size_t head=0; head<queue.size(); ++head) {
                 const auto index=queue[head], px=index%width, py=index/width;
                 const auto value=frame.depth_mm[index];
