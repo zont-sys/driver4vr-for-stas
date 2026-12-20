@@ -3,6 +3,7 @@ project(driver4vr_cpp_engine VERSION 0.2.0 LANGUAGES C CXX)
 
 option(DRIVER4VR_BUILD_TESTS "Build engine tests" ON)
 option(DRIVER4VR_BUILD_KINECT_VIEWER "Build the live Kinect v1 depth viewer" ON)
+option(DRIVER4VR_BUILD_RECORDING_VIEWER "Build the offline Kinect recording GUI" ON)
 
 add_library(driver4vr_core
     src/depth_frame.cpp
@@ -31,6 +32,10 @@ target_link_libraries(driver4vr_depth_inspect PRIVATE driver4vr_core)
 add_executable(driver4vr_depth_sequence_inspect src/sequence_inspect.cpp)
 target_link_libraries(driver4vr_depth_sequence_inspect PRIVATE driver4vr_core)
 
+if(DRIVER4VR_BUILD_KINECT_VIEWER OR DRIVER4VR_BUILD_RECORDING_VIEWER)
+    find_package(OpenCV REQUIRED COMPONENTS core imgproc highgui)
+endif()
+
 if(DRIVER4VR_BUILD_KINECT_VIEWER)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "The libfreenect live viewer is currently supported on Linux only.")
@@ -39,7 +44,6 @@ if(DRIVER4VR_BUILD_KINECT_VIEWER)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LIBUSB REQUIRED IMPORTED_TARGET libusb-1.0)
     find_package(Threads REQUIRED)
-    find_package(OpenCV REQUIRED COMPONENTS core imgproc highgui)
 
     # Build the already-vendored OpenKinect sources. This avoids requiring a
     # separately installed libfreenect and does not duplicate its source tree.
@@ -79,6 +83,20 @@ if(DRIVER4VR_BUILD_KINECT_VIEWER)
     )
     if(NOT MSVC)
         target_compile_options(driver4vr_kinect_viewer PRIVATE
+            -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+        )
+    endif()
+endif()
+
+if(DRIVER4VR_BUILD_RECORDING_VIEWER)
+    add_executable(driver4vr_recording_viewer src/recording_viewer.cpp)
+    target_compile_features(driver4vr_recording_viewer PRIVATE cxx_std_20)
+    target_include_directories(driver4vr_recording_viewer PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_link_libraries(driver4vr_recording_viewer
+        PRIVATE driver4vr_core ${OpenCV_LIBS}
+    )
+    if(NOT MSVC)
+        target_compile_options(driver4vr_recording_viewer PRIVATE
             -Wall -Wextra -Wpedantic -Wconversion -Wshadow
         )
     endif()
