@@ -548,6 +548,12 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
         body_max_y = std::max(body_max_y, component.max_y);
     }
 
+    // Include re-attached arm/hand components in the visual person bounds.
+    output.body_min_x_px = body_min_x;
+    output.body_min_y_px = body_min_y;
+    output.body_max_x_px = body_max_x;
+    output.body_max_y_px = body_max_y;
+
     output.body_found = true;
     const std::size_t width = frame.width;
     const std::size_t height = frame.height;
