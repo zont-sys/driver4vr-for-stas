@@ -64,3 +64,26 @@
 - Потеря кадра не вызывает скачка позы; предсказание ограничено по времени, а уверенность уменьшается.
 - Драйверы устройств не протекают в формат ядра и могут собираться/устанавливаться независимо.
 - Успех Linux и Windows подтверждается отдельно на реальном устройстве; симуляция не считается аппаратной проверкой.
+
+
+## Native C++ migration — staged
+
+### Completed foundation
+
+- [x] Add an isolated C++20 project under `cpp-engine/`; preserve the Python prototype.
+- [x] Add a dependency-free metric depth-frame type and offline PGM P2/P5 loader.
+- [x] Add 8-connected depth components with a local depth-discontinuity guard.
+- [x] Back-project component centres to approximate metric 3D coordinates.
+- [x] Add a small JSON diagnostic executable and CTest unit test.
+
+### Next milestones (not yet implemented)
+
+1. Add a reusable frame-source interface and deterministic recorded-frame playback (including a simple sequence format).
+2. Add a calibrated live Kinect v1 depth adapter using the existing `third_party/libfreenect` source; do not vendor a second copy.
+3. Build robust head/hand candidate detection and temporal identity tracking. Never assign anatomical left/right from image halves; support hands crossing and hands raised above the head.
+4. Add confidence, observed/predicted/lost states and bounded filtering; measure capture-to-output latency.
+5. Validate head position and orientation independently. Keep orientation unavailable/low-confidence until measured on real Kinect data.
+6. Evaluate optional ONNX models (including A2J for cropped hand ROIs) only after the geometric baseline is measurable.
+7. Connect the validated head + hands output to the existing VR/UDP contract; body reconstruction remains downstream and must not contaminate anchor tracking.
+
+The current C++ milestone is a processing foundation, not a finished tracker. Performance and accuracy claims require benchmarks on real frames and the target GTX 1650 Mobile / CPU system.
