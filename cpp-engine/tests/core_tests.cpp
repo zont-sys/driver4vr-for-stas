@@ -1,3 +1,4 @@
+#include "driver4vr/camera_calibration.hpp"
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include "driver4vr/pgm_sequence.hpp"
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -108,6 +110,27 @@ int main() {
         std::filesystem::create_directories(sequence_dir);
         write_pgm(sequence_dir / "depth_000002.pgm", 2, 2, {2000, 2001, 2002, 2003});
         write_pgm(sequence_dir / "depth_000001.pgm", 2, 2, {1000, 1001, 1002, 1003});
+
+        const CameraIntrinsics saved_intrinsics{580.25F, 579.5F, 320.0F, 240.0F};
+        const auto calibration_path = sequence_dir / "camera_intrinsics.txt";
+        save_camera_intrinsics(calibration_path, saved_intrinsics);
+        const auto loaded_intrinsics = load_camera_intrinsics(calibration_path);
+        require(std::abs(loaded_intrinsics.fx - saved_intrinsics.fx) < 1e-5F &&
+                std::abs(loaded_intrinsics.fy - saved_intrinsics.fy) < 1e-5F &&
+                std::abs(loaded_intrinsics.cx - saved_intrinsics.cx) < 1e-5F &&
+                std::abs(loaded_intrinsics.cy - saved_intrinsics.cy) < 1e-5F,
+                "saved Kinect intrinsics should round-trip without losing precision");
+
+        bool rejected_non_finite_intrinsics = false;
+        try {
+            CameraIntrinsics invalid = saved_intrinsics;
+            invalid.fx = std::numeric_limits<float>::quiet_NaN();
+            save_camera_intrinsics(sequence_dir / "invalid_intrinsics.txt", invalid);
+        } catch (const std::invalid_argument&) {
+            rejected_non_finite_intrinsics = true;
+        }
+        require(rejected_non_finite_intrinsics, "non-finite intrinsics should be rejected");
+
         {
             std::ofstream ignored(sequence_dir / "notes.txt");
             ignored << "not a depth frame";
@@ -142,10 +165,10 @@ int main() {
         std::filesystem::create_directories(bad_sequence_dir);
         write_pgm(bad_sequence_dir / "frame_0001.pgm", 2, 2, {1000, 1000, 1000, 1000});
         write_pgm(bad_sequence_dir / "frame_0002.pgm", 3, 2, {1000, 1000, 1000, 1000, 1000, 1000});
+        PgmSequenceSource bad_sequence(bad_sequence_dir);
+        require(bad_sequence.next().has_value(), "first dimension-check frame");
         bool rejected_dimension_change = false;
         try {
-            PgmSequenceSource bad_sequence(bad_sequence_dir);
-            require(bad_sequence.next().has_value(), "first dimension-check frame");
             (void)bad_sequence.next();
         } catch (const std::runtime_error&) {
             rejected_dimension_change = true;
