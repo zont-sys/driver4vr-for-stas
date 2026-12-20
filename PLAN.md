@@ -28,9 +28,9 @@ Kinect v1 / libfreenect
   -> head + left hand + right hand
 ```
 
-Geometry is the mandatory full-frame detector. Optional ONNX models may refine cropped ROIs only. CPU remains the baseline; CUDA is never mandatory.
+The existing geometry detector remains responsible for fast full-frame person/head/hand proposals. The CPU-only [OnlyKinect](https://github.com/Adixqa/OnlyKinect) segmentation and 3D skeleton estimator supplies the upper-body torso/neck/shoulder/elbow/wrist/palm chain. OnlyKinect is integrated as a vendored MIT subset; its USB backend, GUI and CUDA code are not used.
 
-**Neural model decision:** the archived synthetic-only CNN is rejected; do not port its weights or inference code. The replacement is a compact depth-only multi-task ROI refiner for head pose and 21 hand landmarks. Its design, dataset requirements and real-data acceptance criteria are documented in [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md). It remains opt-in until it beats geometry on held-out real Kinect labels.
+**Mini neural network remains planned:** the archived synthetic-only CNN is rejected. The replacement is a compact depth-only multi-task ROI refiner for head position/orientation and 21 hand landmarks, exported to ONNX and optionally executed by ONNX Runtime. It must refine existing geometry/OnlyKinect proposals rather than replace person discovery. No untrained weights are shipped, and neural output remains disabled until it improves held-out real Kinect labels. See [cpp-engine/NEURAL_MODEL.md](cpp-engine/NEURAL_MODEL.md).
 
 ## Реализовано
 
@@ -41,6 +41,16 @@ Geometry is the mandatory full-frame detector. Optional ONNX models may refine c
 - [x] 16-bit PGM snapshots and continuous recording with sensor/monotonic timestamps.
 - [x] Per-session factory intrinsics saved and restored on replay.
 - [x] Deterministic PGM sequence loader and offline sequence inspector.
+
+### Upper-body skeleton
+
+- [x] Vendor the CPU-only OnlyKinect `HumanoidDetector` and `SkeletonEstimator` source subset, pinned to upstream commit `e93796bc266ad668b907632aa0740106f5613ed2`, with the MIT license.
+- [x] Feed the existing Kinect v1 depth frames and camera intrinsics into OnlyKinect without adding a second device backend, CUDA dependency or GUI.
+- [x] Export per-joint 3D positions, confidence, tracking state and estimator timing into the Driver4VR tracking contract.
+- [x] Draw the torso/neck and left/right shoulder–elbow–wrist–palm chains in the offline recording viewer.
+- [x] Add per-frame upper-body joints and observed/inferred counts to the CSV report.
+- [ ] Validate upper-body skeleton output against manually labelled real Kinect recordings, especially raised arms and self-occlusion.
+- [ ] Compare OnlyKinect and geometry-only outputs across all recorded frames; tune CPU fit limits against latency without degrading joint coverage.
 
 ### Geometry и detection
 - [x] Sparse 3D back-projection for Kinect-size frames.
@@ -120,6 +130,14 @@ GitHub Actions:
 - [ ] Добавить настоящие отрицательные кадры, если в новых записях человек отсутствует, и проверять false positives.
 - [ ] Проверить, не выбирается ли фон вместо человека в сложных сценах с мебелью, стенами, другими объектами и несколькими людьми.
 - [ ] Оценить generalization на второй независимой записи, а не только на одной сессии.
+
+### P1 — компактная нейросеть
+
+- [ ] Implement a small depth-only multi-task ROI model (shared depthwise encoder; separate head and 21-point hand heads).
+- [ ] Add a training dataset loader for `landmarks.csv` plus public depth-hand/head-pose datasets after checking licenses and camera conventions.
+- [ ] Export fixed-shape ONNX and add optional C++ ONNX Runtime inference with CPU fallback.
+- [ ] Run one batched ROI pass for head + both hands; fuse only high-confidence predictions with the geometry/OnlyKinect estimates.
+- [ ] Keep the model opt-in until held-out real Kinect metrics beat the geometry/OnlyKinect baseline; report p50/p95 latency and memory.
 
 ### P0 — голова и кисти
 - [x] Добавить offline GUI-разметчик центра головы и 21 точки каждой кисти: visible/occluded, 2D pixel, локальная глубина и camera-space XYZ; автосохранение в `landmarks.csv`.
