@@ -2,6 +2,7 @@ import json
 import math
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 import numpy as np
@@ -178,6 +179,45 @@ class NeuralRuntimeTests(unittest.TestCase):
         # Estimated body joints must never be labelled tracked.
         for name in ("pelvis", "knee_left", "ankle_right", "elbow_left"):
             self.assertEqual(estimate.joints[name].source, "estimated")
+
+    def test_hybrid_uses_blob_hands_and_keeps_neural_head_rotation(self):
+        neural_head = Joint(Vec3(0.0, 1.65, 2.0), 0.9)
+        neural_left = Joint(Vec3(-0.3, 1.2, 1.8), 0.5)
+        blob_left = Joint(Vec3(-0.55, 1.15, 1.6), 0.85)
+        blob_right = Joint(Vec3(0.55, 1.15, 1.6), 0.85)
+        rotation = Quaternion.from_yaw(0.35)
+        neural_frame = PoseFrame(
+            timestamp=2.0,
+            root_position=neural_head.position,
+            joints={"head": neural_head, "hand_left": neural_left},
+            head_rotation=rotation,
+            head_rotation_confidence=0.72,
+        )
+        geometric_frame = PoseFrame(
+            timestamp=2.0,
+            root_position=Vec3(0.0, 1.6, 2.0),
+            joints={
+                "head": Joint(Vec3(0.0, 1.6, 2.0), 0.7),
+                "hand_left": blob_left,
+                "hand_right": blob_right,
+            },
+        )
+        neural = SimpleNamespace(
+            backend="cpu",
+            detect=lambda _data, _timestamp: neural_frame,
+            intrinsics_for=lambda width, height: KinectDepthIntrinsics(),
+        )
+        geometric = SimpleNamespace(detect=lambda _data, _timestamp: geometric_frame)
+        hybrid = HybridDepthPoseDetector(neural, geometric)
+        result = hybrid.detect(None, 2.0)
+
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result.joints["head"], neural_head)
+        self.assertEqual(result.joints["hand_left"], blob_left)
+        self.assertEqual(result.joints["hand_right"], blob_right)
+        self.assertEqual(result.head_rotation, rotation)
+        self.assertAlmostEqual(result.head_rotation_confidence or 0.0, 0.72)
 
     def test_create_detector_factory_and_auto_fallback(self):
         geometric = create_detector("geometric", backend="cpu")
