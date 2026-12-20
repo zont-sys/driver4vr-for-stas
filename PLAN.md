@@ -79,6 +79,18 @@ The current C++ core uses compact project-owned point/math types. Do not add Eig
 
 These are code baselines. Do not label tracking quality as complete until it is validated on real Kinect sequences.
 
+### Real-device review: uploaded Depth Viewer frame (2026-12-20)
+
+- The uploaded `image.png` shows a person in a raised-arm pose, but the live overlay does not give a clearly verifiable head + two-hand result. A single screenshot is a diagnostic clue, not enough to determine exact candidate positions or tracking accuracy.
+- The current detector selects the first component after `find_depth_components()` sorts components by descending area. This is effectively a largest-eligible-component choice; it has no explicit calibrated focus point, foreground/background model, or human-shape plausibility score. A large wall/floor/background component can therefore compete with or displace the person.
+- Next detector-polish task: inspect and score multiple component candidates using depth/focus constraints, image-space bounds, 3D extent, human-silhouette plausibility and temporal continuity. Never rely on image centre or largest area alone as the final identity rule.
+- Keep raised-arm components eligible, but attach them only when their 3D depth and spatial relation to the selected torso/head component are plausible.
+- Add regression fixtures where the background is larger than the person, the background has depth gradients, and raised hands form detached components. Keep the synthetic tests separate from claims about real-device accuracy.
+- Before tuning thresholds, collect a short real Kinect recording with both arms down, both arms raised, and a brief hand crossing. Inspect the raw PGM sequence and component statistics; do not infer 3D accuracy from the colorized viewer alone.
+
+The uploaded frame reports about 29 capture FPS, 18.87 ms for the complete viewer render path, and 18.90 ms frame age. These are values visible in one screenshot, not a controlled benchmark; the render timer currently includes more than geometry detection, so add per-stage timings before comparing them with the 1–3 ms / 2–5 ms optimization goals.
+
+
 ## Primary milestone: head + both hands
 
 This is the priority before body reconstruction, full skeleton completion or IK.
