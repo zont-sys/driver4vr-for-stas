@@ -137,8 +137,30 @@ Keyboard controls:
 - R: restart from frame one (the temporal pipeline is reset too).
 - + / -: increase / decrease playback speed.
 - O: toggle the detection overlay.
+- A: enter / leave landmark annotation mode (playback pauses on entry).
 - E: replay the entire recording and export a complete report.
 - Q / Esc: quit.
+
+### Manual head and hand landmark annotation
+
+Press **A** to annotate the currently displayed depth frame. The image is shown at native resolution so mouse clicks map directly to 640×480 depth pixels. The selected landmark is written immediately to `landmarks.csv` in the recording folder (or to the path passed with `--landmarks PATH`).
+
+| Key | Action |
+| --- | --- |
+| H | Select `head_center` |
+| L | Select the anatomical left hand |
+| T | Select the anatomical right hand |
+| TAB | Toggle left / right hand |
+| 0–9 | Select hand landmark index 0–9 |
+| [ / ] | Previous / next hand landmark (0–20) |
+| Mouse left click | Mark the selected landmark visible at this pixel |
+| I | Mark the selected landmark occluded / not visible |
+| C | Clear the selected landmark for this frame |
+| S | Save labels explicitly (labels are also auto-saved after edits) |
+
+Each hand uses a 21-point layout: wrist (0), then thumb (1–4), index (5–8), middle (9–12), ring (13–16) and pinky (17–20), from proximal to distal. The GUI stores pixel coordinates, a local median depth sample when available, and camera-space XYZ derived from the session intrinsics. A visible pixel annotation with invalid depth remains in the CSV but has no 3D coordinate. Occluded points are distinct from unlabelled points.
+
+The CSV is a manually curated dataset, not detector output. Label only frames you have inspected; the selected side is the anatomical side you chose, not whichever side appears on the screen. Existing labels are loaded when the recording opens, and editing one point does not erase labels from other frames.
 
 The overlay displays the selected person's 2D bounding box, the filtered head position, unordered H1/H2 hand proposals, person-presence status, floor/scene geometry, physical component dimensions and head-profile/fallback stage. H1/H2 are detector candidate order, not anatomical LEFT/RIGHT identities.
 
