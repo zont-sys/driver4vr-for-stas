@@ -28,6 +28,17 @@ struct HeadProfile {
     float confidence{};
 };
 
+struct HeadProfileDiagnostics {
+    int stage{};
+    int neck_band{-1};
+    int shoulders_band{-1};
+    float cap_width_mm{};
+    float cap_height_mm{};
+    std::size_t metric_samples{};
+    std::size_t torso_samples{};
+    std::size_t head_pixels{};
+};
+
 float dot3(const Point3f& a, const Point3f& b) noexcept {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
@@ -53,7 +64,11 @@ std::optional<HeadProfile> detect_head_vertical_profile(
     const Component2D& body,
     const CameraIntrinsics& intrinsics,
     const DepthSceneModel& scene,
-    std::size_t minimum_pixels) {
+    std::size_t minimum_pixels,
+    HeadProfileDiagnostics* diagnostics) {
+    if (diagnostics != nullptr) {
+        diagnostics->stage = 1;
+    }
     if (!scene.floor_valid || scene.planes.empty() ||
         !body.floor_geometry_valid || body.physical_height_mm < 800.0F) {
         return std::nullopt;
@@ -100,6 +115,10 @@ std::optional<HeadProfile> detect_head_vertical_profile(
             dot3(up, position) + floor.offset_mm
         });
     }
+    if (diagnostics != nullptr) {
+        diagnostics->metric_samples = samples.size();
+        diagnostics->stage = 2;
+    }
     if (samples.size() < minimum_pixels * 4U) {
         return std::nullopt;
     }
@@ -117,6 +136,10 @@ std::optional<HeadProfile> detect_head_vertical_profile(
             torso_lateral.push_back(sample.lateral_mm);
         }
     }
+    if (diagnostics != nullptr) {
+        diagnostics->torso_samples = torso_lateral.size();
+        diagnostics->stage = 3;
+    }
     if (torso_lateral.size() < minimum_pixels * 2U) {
         return std::nullopt;
     }
@@ -129,6 +152,9 @@ std::optional<HeadProfile> detect_head_vertical_profile(
         if (std::abs(sample.lateral_mm - body_center) <= central_half_width) {
             central_top = std::max(central_top, sample.height_mm);
         }
+    }
+    if (diagnostics != nullptr) {
+        diagnostics->stage = 4;
     }
     if (!std::isfinite(central_top)) {
         return std::nullopt;
@@ -203,11 +229,21 @@ std::optional<HeadProfile> detect_head_vertical_profile(
         }
     }
 
+    if (diagnostics != nullptr) {
+        diagnostics->stage = 5;
+        diagnostics->cap_width_mm = cap_width;
+        diagnostics->neck_band = neck_band;
+        diagnostics->shoulders_band = shoulders_band;
+    }
     if (shoulders_band < 0 || cap_width < 120.0F || cap_width > 280.0F) {
         return std::nullopt;
     }
     const int head_bottom_band = neck_band >= 0 ? neck_band : shoulders_band;
     const float head_height = static_cast<float>(head_bottom_band) * band_height_mm;
+    if (diagnostics != nullptr) {
+        diagnostics->stage = 6;
+        diagnostics->cap_height_mm = head_height;
+    }
     if (head_height < 100.0F || head_height > 280.0F) {
         return std::nullopt;
     }
@@ -221,6 +257,9 @@ std::optional<HeadProfile> detect_head_vertical_profile(
         }
         head_left = std::min(head_left, band_min[static_cast<std::size_t>(band)]);
         head_right = std::max(head_right, band_max[static_cast<std::size_t>(band)]);
+    }
+    if (diagnostics != nullptr) {
+        diagnostics->stage = 7;
     }
     if (!(head_left < head_right)) {
         return std::nullopt;
@@ -237,6 +276,10 @@ std::optional<HeadProfile> detect_head_vertical_profile(
         }
         result.pixels.push_back(sample.pixel);
     }
+    if (diagnostics != nullptr) {
+        diagnostics->head_pixels = result.pixels.size();
+        diagnostics->stage = 8;
+    }
     if (result.pixels.size() < minimum_pixels) {
         return std::nullopt;
     }
@@ -246,6 +289,9 @@ std::optional<HeadProfile> detect_head_vertical_profile(
     const float height_score = std::clamp(
         1.0F - std::abs(head_height - 180.0F) / 160.0F, 0.0F, 1.0F);
     result.confidence = 0.58F + 0.18F * width_score + 0.14F * height_score;
+    if (diagnostics != nullptr) {
+        diagnostics->stage = 9;
+    }
     return result;
 }
 
@@ -517,8 +563,10 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     // separate the head from raised arms and the upper torso.
     std::vector<PixelSample> head_samples;
     float head_confidence = 0.0F;
+    HeadProfileDiagnostics head_profile_diagnostics;
     if (const auto profile = detect_head_vertical_profile(
-            frame, base_body, intrinsics, scene_model_, config_.min_head_pixels)) {
+            frame, base_body, intrinsics, scene_model_, config_.min_head_pixels,
+            &head_profile_diagnostics)) {
         output.head_profile_used = true;
         head_samples = profile->pixels;
         head_confidence = profile->confidence;
@@ -549,6 +597,13 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
             head_confidence = 0.25F + 0.45F * support_score;
         }
     }
+
+    output.head_profile_stage = head_profile_diagnostics.stage;
+    output.head_profile_neck_band = head_profile_diagnostics.neck_band;
+    output.head_profile_shoulders_band = head_profile_diagnostics.shoulders_band;
+    output.head_profile_cap_width_mm = head_profile_diagnostics.cap_width_mm;
+    output.head_profile_cap_height_mm = head_profile_diagnostics.cap_height_mm;
+    output.head_profile_pixels = head_profile_diagnostics.head_pixels;
 
     if (head_samples.size() >= config_.min_head_pixels) {
         output.head = make_candidate(head_samples, intrinsics, head_confidence);
