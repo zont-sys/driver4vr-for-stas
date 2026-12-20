@@ -271,8 +271,15 @@ int main() {
                 "3D floor/wall removal should leave a human-sized foreground cluster");
         require(scene_anchors.head.has_value(),
                 "3D scene segmentation should retain the head with both arms raised");
-        require(scene_anchors.head_profile_used,
-                "3D head detection should use the vertical width profile when floor geometry is valid");
+        const std::string head_profile_diagnostic =
+            "3D head profile was not selected: stage=" +
+            std::to_string(scene_anchors.head_profile_stage) +
+            " cap_mm=(" + std::to_string(scene_anchors.head_profile_cap_width_mm) +
+            "," + std::to_string(scene_anchors.head_profile_cap_height_mm) +
+            ") bands=(" + std::to_string(scene_anchors.head_profile_neck_band) +
+            "," + std::to_string(scene_anchors.head_profile_shoulders_band) +
+            ") pixels=" + std::to_string(scene_anchors.head_profile_pixels);
+        require(scene_anchors.head_profile_used, head_profile_diagnostic);
         require(scene_anchors.body_area > 5000,
                 "the selected 3D person cluster should contain more than a small background fragment");
 
