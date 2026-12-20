@@ -33,6 +33,100 @@ class Detection:
     image_y: float
 
 
+
+
+@dataclass(frozen=True)
+class _BlobComponent:
+    """An 8-connected component in a thresholded depth image."""
+
+    xs: Any
+    ys: Any
+    area: int
+    center_x: float
+    center_y: float
+    bounds: tuple[int, int, int, int]
+
+
+def _connected_components(mask: Any) -> list[_BlobComponent]:
+    """Label 8-connected regions with scanline runs and union-find."""
+    import numpy as np
+
+    binary = np.asarray(mask, dtype=np.bool_)
+    if binary.ndim != 2 or not binary.size:
+        return []
+
+    parent = [0]
+    rank = [0]
+    runs: list[tuple[int, int, int, int]] = []
+    previous: list[tuple[int, int, int]] = []
+
+    def find(label: int) -> int:
+        while parent[label] != label:
+            parent[label] = parent[parent[label]]
+            label = parent[label]
+        return label
+
+    def union(first: int, second: int) -> None:
+        a, b = find(first), find(second)
+        if a == b:
+            return
+        if rank[a] < rank[b]:
+            a, b = b, a
+        parent[b] = a
+        if rank[a] == rank[b]:
+            rank[a] += 1
+
+    for y, row in enumerate(binary):
+        edges = np.flatnonzero(np.diff(np.pad(row.astype(np.int8), (1, 1))))
+        current: list[tuple[int, int, int]] = []
+        prev_index = 0
+        for raw_x0, raw_x1 in zip(edges[::2], edges[1::2]):
+            x0, x1 = int(raw_x0), int(raw_x1)
+            label = len(parent)
+            parent.append(label)
+            rank.append(0)
+            while prev_index < len(previous) and previous[prev_index][1] < x0:
+                prev_index += 1
+            scan = prev_index
+            while scan < len(previous) and previous[scan][0] <= x1:
+                px0, px1, previous_label = previous[scan]
+                if px1 >= x0:
+                    union(label, previous_label)
+                scan += 1
+            current.append((x0, x1, label))
+            runs.append((y, x0, x1, label))
+        previous = current
+
+    grouped: dict[int, dict[str, Any]] = {}
+    for y, x0, x1, label in runs:
+        root = find(label)
+        group = grouped.get(root)
+        if group is None:
+            group = {
+                "area": 0, "min_x": x0, "max_x": x1 - 1,
+                "min_y": y, "max_y": y, "xs": [], "ys": [],
+            }
+            grouped[root] = group
+        n = x1 - x0
+        group["area"] += n
+        group["min_x"] = min(group["min_x"], x0)
+        group["max_x"] = max(group["max_x"], x1 - 1)
+        group["min_y"] = min(group["min_y"], y)
+        group["max_y"] = max(group["max_y"], y)
+        group["xs"].append(np.arange(x0, x1, dtype=np.int32))
+        group["ys"].append(np.full(n, y, dtype=np.int32))
+
+    result: list[_BlobComponent] = []
+    for group in grouped.values():
+        xs, ys = np.concatenate(group["xs"]), np.concatenate(group["ys"])
+        result.append(_BlobComponent(
+            xs, ys, int(group["area"]), float(xs.mean()), float(ys.mean()),
+            (int(group["min_x"]), int(group["min_y"]),
+             int(group["max_x"]), int(group["max_y"])),
+        ))
+    return result
+
+
 class DepthPoseDetector:
     """Find a head and two hands from a metric Kinect depth image.
 
@@ -71,6 +165,7 @@ class DepthPoseDetector:
         self._xp = None
         self.backend = "cpu"
         self._last_accepted_head: Vec3 | None = None
+        self._last_hand_pixels: dict[str, tuple[float, float, float]] = {}
         if backend == "cuda":
             try:
                 import cupy as cp
@@ -198,6 +293,97 @@ class DepthPoseDetector:
         confidence = result.confidence * (0.65 if area_fraction > 0.55 else 1.0)
         return Detection(result.point, confidence, result.pixels, result.image_x, result.image_y)
 
+    def _side_hand_blob(
+        self,
+        depth_m: Any,
+        valid: Any,
+        torso_depth: float,
+        head_y: float,
+        side: str,
+        intrinsics: KinectDepthIntrinsics,
+        timestamp: float,
+    ) -> Detection | None:
+        """Detect one hand from depth blobs and associate it with the last frame."""
+        import math
+        import numpy as np
+
+        height, width = depth_m.shape
+        yy, xx = np.indices(depth_m.shape)
+        if side == "left":
+            side_region, lateral_limit = xx < width * 0.49, width * 0.40
+        else:
+            side_region, lateral_limit = xx > width * 0.51, width * 0.60
+        vertical = (yy > head_y + height * 0.04) & (yy < height * 0.86)
+
+        near_far = valid & side_region & vertical
+        near_far &= depth_m < torso_depth - self.foreground_margin_m
+        near_far &= depth_m > max(self.min_depth_m, torso_depth - 1.0)
+        silhouette = valid & side_region & vertical
+        silhouette &= np.abs(depth_m - torso_depth) < 0.45
+
+        min_area = max(6, int(round(96.0 / (self.processing_stride ** 2))))
+        max_area = max(min_area + 1, int(depth_m.size * 0.08))
+        previous = self._last_hand_pixels.get(side)
+
+        for mask, fallback_penalty in ((near_far, 1.0), (silhouette, 0.78)):
+            candidates = []
+            for blob in _connected_components(mask):
+                if not min_area <= blob.area <= max_area:
+                    continue
+                x, y = blob.center_x, blob.center_y
+                if (side == "left" and x >= lateral_limit) or (
+                    side == "right" and x <= lateral_limit
+                ):
+                    continue
+                x0, y0, x1, y1 = blob.bounds
+                box_area = max(1, (x1 - x0 + 1) * (y1 - y0 + 1))
+                compactness = min(1.0, blob.area / float(box_area))
+                median_depth = float(np.median(depth_m[blob.ys, blob.xs]))
+                if not math.isfinite(median_depth):
+                    continue
+
+                lateral = abs(x - width * 0.5) / max(1.0, width * 0.5)
+                depth_score = min(1.0, max(0.0, torso_depth - median_depth) / 0.5)
+                score = 1.10 * lateral + 0.30 * compactness + 0.25 * depth_score
+                score -= 0.35 * max(0.0, y / max(1.0, height) - 0.78)
+                if previous is not None:
+                    old_x, old_y, old_time = previous
+                    age = timestamp - old_time
+                    if 0.0 <= age <= 0.6:
+                        distance = math.hypot(
+                            (x - old_x) / max(1.0, width),
+                            (y - old_y) / max(1.0, height),
+                        )
+                        score -= min(distance, 1.0) * 3.0
+                candidates.append((score, blob, compactness, fallback_penalty))
+
+            if not candidates:
+                continue
+            _, blob, compactness, fallback_penalty = max(candidates, key=lambda item: item[0])
+            xs, ys = blob.xs, blob.ys
+            x0, y0, x1, y1 = blob.bounds
+            if (x1 - x0 + 1) > (y1 - y0 + 1) * 1.7:
+                edge_width = max(2, int(round((x1 - x0 + 1) * 0.25)))
+                edge_mask = xs <= x0 + edge_width - 1 if side == "left" else xs >= x1 - edge_width + 1
+                if int(np.count_nonzero(edge_mask)) >= min_area:
+                    xs, ys = xs[edge_mask], ys[edge_mask]
+
+            image_x, image_y = float(np.median(xs)), float(np.median(ys))
+            z = float(np.median(depth_m[ys, xs]))
+            if not math.isfinite(z) or z <= 0:
+                return None
+            confidence = min(1.0, blob.area / float(min_area * 4))
+            confidence *= 0.65 + 0.35 * min(1.0, compactness / 0.5)
+            confidence *= fallback_penalty
+            point = Vec3(
+                (image_x - intrinsics.cx) * z / intrinsics.fx,
+                (intrinsics.cy - image_y) * z / intrinsics.fy,
+                z,
+            )
+            return Detection(point, max(0.0, min(1.0, confidence)),
+                             blob.area, image_x, image_y)
+        return None
+
     def detect(self, data: Any, timestamp: float) -> PoseFrame | None:
         """Return a normalized observation or None when no person is plausible."""
         xp = self._xp
@@ -261,12 +447,18 @@ class DepthPoseDetector:
         joints["shoulder_right"] = Joint(right_shoulder, 0.45, "estimated")
 
         head_y = float(xp.median(xp.nonzero(head_region)[0]))
-        left = self._side_hand(depth_m, valid, torso_depth, head_y, "left", intrinsics)
-        right = self._side_hand(depth_m, valid, torso_depth, head_y, "right", intrinsics)
+        if self._xp is None:
+            left = self._side_hand_blob(depth_m, valid, torso_depth, head_y, "left", intrinsics, timestamp)
+            right = self._side_hand_blob(depth_m, valid, torso_depth, head_y, "right", intrinsics, timestamp)
+        else:
+            left = self._side_hand(depth_m, valid, torso_depth, head_y, "left", intrinsics)
+            right = self._side_hand(depth_m, valid, torso_depth, head_y, "right", intrinsics)
         if left is not None:
             joints["hand_left"] = Joint(left.point, left.confidence)
+            self._last_hand_pixels["left"] = (left.image_x, left.image_y, timestamp)
         if right is not None:
             joints["hand_right"] = Joint(right.point, right.confidence)
+            self._last_hand_pixels["right"] = (right.image_x, right.image_y, timestamp)
 
         # Pose root is the observed head; rotation is intentionally identity
         # until a multi-point head orientation estimator is added.
