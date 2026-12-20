@@ -183,8 +183,9 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
 
     const float body_width = static_cast<float>(body_max_x - body_min_x + 1);
     const float body_height = static_cast<float>(body_max_y - body_min_y + 1);
-    const float body_center_x = (static_cast<float>(body_min_x) +
-                                 static_cast<float>(body_max_x)) * 0.5F;
+    // Keep the torso-derived centre stable when a single detached arm extends
+    // the silhouette bounds; otherwise the head ROI drifts toward that arm.
+    const float body_center_x = base_center_x;
     const float body_top = static_cast<float>(body_min_y);
     const float head_bottom = body_top + body_height * config_.head_top_fraction;
     const float head_half_width = body_width * config_.head_half_width_fraction;
