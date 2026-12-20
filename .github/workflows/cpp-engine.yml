@@ -80,6 +80,13 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build/cpp-engine --output-on-failure
 
+      - name: Export full C++ recording report (Clang only)
+        if: matrix.compiler == 'clang'
+        run: |
+          ./build/cpp-engine/driver4vr_recording_viewer \
+            --export-report-only recordings/kinect-1797746161537 \
+            --report-dir build/kinect-cpp-report
+
       - name: Verify human detection on recordings (Clang only)
         if: matrix.compiler == 'clang'
         run: |
@@ -94,6 +101,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: kinect-recording-reports
-          path: build/kinect-recording-reports/
+          path: |
+            build/kinect-recording-reports/
+            build/kinect-cpp-report/
           if-no-files-found: ignore
           retention-days: 7
