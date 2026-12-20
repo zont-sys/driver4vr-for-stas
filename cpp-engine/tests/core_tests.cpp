@@ -22,7 +22,7 @@ void write_pgm(const std::filesystem::path& path, std::size_t width, std::size_t
     if (!output) {
         throw std::runtime_error("Could not create test PGM");
     }
-    output << "P5\\n" << width << ' ' << height << "\\n10000\\n";
+    output << "P5\n" << width << ' ' << height << "\n10000\n";
     for (const auto pixel : pixels) {
         output.put(static_cast<char>((pixel >> 8U) & 0xffU));
         output.put(static_cast<char>(pixel & 0xffU));
