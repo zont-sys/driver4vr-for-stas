@@ -50,6 +50,14 @@ struct LandmarkAnnotation {
     std::optional<float> z_m;
 };
 
+struct HeadPoseAnnotation {
+    std::size_t frame_number{};
+    std::string filename;
+    float yaw_deg{};
+    float pitch_deg{};
+    float roll_deg{};
+};
+
 const std::vector<std::string>& hand_landmark_names() {
     static const std::vector<std::string> names{
         "wrist",
@@ -375,10 +383,12 @@ public:
         annotation_file_ = options_.annotation_file.empty()
             ? sequence_.directory() / "landmarks.csv"
             : options_.annotation_file;
+        head_pose_file_ = sequence_.directory() / "head_pose.csv";
         if (!advance_frame()) {
             throw std::runtime_error("Recording contains no readable depth frames.");
         }
         load_annotations();
+        load_head_pose_annotations();
     }
 
     int run() {
@@ -425,6 +435,39 @@ public:
             }
             if (key == 27 || key == 'q' || key == 'Q') {
                 running = false;
+            } else if (key == 'm' || key == 'M') {
+                head_pose_mode_ = !head_pose_mode_;
+                if (head_pose_mode_) {
+                    annotation_mode_ = true;
+                    playing_ = false;
+                    annotate_head_ = true;
+                    (void)ensure_current_head_pose();
+                    status_message_ = "HEAD POSE: Y=yaw P=pitch R=roll [ ]=-/+5deg C=clear";
+                } else {
+                    status_message_ = "Head pose annotation disabled";
+                }
+                dirty = true;
+            } else if (head_pose_mode_ && (key == 'y' || key == 'Y')) {
+                active_pose_axis_ = 0;
+                status_message_ = "Selected yaw";
+                dirty = true;
+            } else if (head_pose_mode_ && (key == 'p' || key == 'P')) {
+                active_pose_axis_ = 1;
+                status_message_ = "Selected pitch";
+                dirty = true;
+            } else if (head_pose_mode_ && (key == 'r' || key == 'R')) {
+                active_pose_axis_ = 2;
+                status_message_ = "Selected roll";
+                dirty = true;
+            } else if (head_pose_mode_ && key == '[') {
+                adjust_current_head_pose(-5.0F);
+                dirty = true;
+            } else if (head_pose_mode_ && key == ']') {
+                adjust_current_head_pose(5.0F);
+                dirty = true;
+            } else if (head_pose_mode_ && (key == 'c' || key == 'C')) {
+                clear_current_head_pose();
+                dirty = true;
             } else if (key == ' ') {
                 playing_ = !playing_;
                 next_frame_at = Clock::now() +
@@ -433,7 +476,7 @@ public:
             } else if (key == 'n' || key == 'N') {
                 playing_ = false;
                 dirty = advance_frame();
-            } else if (key == 'r' || key == 'R') {
+            } else if (!head_pose_mode_ && (key == 'r' || key == 'R')) {
                 restart();
                 dirty = true;
             } else if (key == '+' || key == '=') {
@@ -455,17 +498,21 @@ public:
                 }
                 dirty = true;
             } else if (key == 'h' || key == 'H') {
+                head_pose_mode_ = false;
                 annotate_head_ = true;
                 dirty = true;
             } else if (key == 'l' || key == 'L') {
+                head_pose_mode_ = false;
                 annotate_head_ = false;
                 active_hand_side_ = "left";
                 dirty = true;
             } else if (key == 't' || key == 'T') {
+                head_pose_mode_ = false;
                 annotate_head_ = false;
                 active_hand_side_ = "right";
                 dirty = true;
             } else if (key == 9) {
+                head_pose_mode_ = false;
                 annotate_head_ = false;
                 active_hand_side_ = active_hand_side_ == "left" ? "right" : "left";
                 dirty = true;
@@ -495,7 +542,8 @@ public:
                 if (annotation_mode_) {
                     try {
                         save_annotations();
-                        status_message_ = "Landmarks saved";
+                        save_head_pose_annotations();
+                        status_message_ = "Landmarks and head poses saved";
                     } catch (const std::exception& error) {
                         status_message_ = std::string("Landmark save failed: ") + error.what();
                     }
@@ -618,6 +666,138 @@ private:
             status_message_ = "Cleared " + active_landmark_name();
         } catch (const std::exception& error) {
             status_message_ = std::string("Landmark save failed: ") + error.what();
+        }
+    }
+
+    void load_head_pose_annotations() {
+        if (!std::filesystem::exists(head_pose_file_)) {
+            return;
+        }
+        std::ifstream input(head_pose_file_);
+        if (!input) {
+            throw std::runtime_error("Cannot open head pose file: " + head_pose_file_.string());
+        }
+        std::string line;
+        const std::string expected_header =
+            "frame_number,filename,yaw_deg,pitch_deg,roll_deg";
+        if (!std::getline(input, line) || line != expected_header) {
+            throw std::runtime_error("Unsupported head pose CSV header: " + head_pose_file_.string());
+        }
+        std::size_t line_number = 1U;
+        while (std::getline(input, line)) {
+            ++line_number;
+            if (line.empty()) continue;
+            std::vector<std::string> fields;
+            std::size_t start = 0U;
+            while (true) {
+                const auto comma = line.find(',', start);
+                if (comma == std::string::npos) {
+                    fields.push_back(line.substr(start));
+                    break;
+                }
+                fields.push_back(line.substr(start, comma - start));
+                start = comma + 1U;
+            }
+            if (fields.size() != 5U) {
+                throw std::runtime_error("Malformed head pose row at line " +
+                                         std::to_string(line_number));
+            }
+            HeadPoseAnnotation pose;
+            try {
+                pose.frame_number = static_cast<std::size_t>(std::stoull(fields[0]));
+                pose.filename = fields[1];
+                pose.yaw_deg = std::stof(fields[2]);
+                pose.pitch_deg = std::stof(fields[3]);
+                pose.roll_deg = std::stof(fields[4]);
+                if (pose.frame_number < 1U || pose.filename.empty() ||
+                    std::filesystem::path(pose.filename).filename() != pose.filename ||
+                    !std::isfinite(pose.yaw_deg) || !std::isfinite(pose.pitch_deg) ||
+                    !std::isfinite(pose.roll_deg) || std::fabs(pose.yaw_deg) > 180.0F ||
+                    std::fabs(pose.pitch_deg) > 180.0F || std::fabs(pose.roll_deg) > 180.0F) {
+                    throw std::invalid_argument("invalid frame or Euler angle");
+                }
+            } catch (const std::exception&) {
+                throw std::runtime_error("Invalid head pose annotation at line " +
+                                         std::to_string(line_number));
+            }
+            if (!head_pose_annotations_.emplace(pose.filename, pose).second) {
+                throw std::runtime_error("Duplicate head pose frame: " + pose.filename);
+            }
+        }
+    }
+
+    HeadPoseAnnotation& ensure_current_head_pose() {
+        const auto filename = sequence_.current_path().filename().string();
+        auto [found, inserted] = head_pose_annotations_.try_emplace(filename);
+        if (inserted) {
+            found->second.frame_number = sequence_.frames_read();
+            found->second.filename = filename;
+        }
+        return found->second;
+    }
+
+    void adjust_current_head_pose(float delta_degrees) {
+        if (!head_pose_mode_) return;
+        HeadPoseAnnotation& pose = ensure_current_head_pose();
+        float* value = active_pose_axis_ == 0 ? &pose.yaw_deg
+                    : active_pose_axis_ == 1 ? &pose.pitch_deg : &pose.roll_deg;
+        *value += delta_degrees;
+        while (*value > 180.0F) *value -= 360.0F;
+        while (*value < -180.0F) *value += 360.0F;
+        try {
+            save_head_pose_annotations();
+            const char* axis = active_pose_axis_ == 0 ? "yaw"
+                             : active_pose_axis_ == 1 ? "pitch" : "roll";
+            std::ostringstream message;
+            message << axis << " " << std::fixed << std::setprecision(1) << *value << " deg";
+            status_message_ = message.str();
+        } catch (const std::exception& error) {
+            status_message_ = std::string("Head pose save failed: ") + error.what();
+        }
+    }
+
+    void clear_current_head_pose() {
+        const auto filename = sequence_.current_path().filename().string();
+        head_pose_annotations_.erase(filename);
+        try {
+            save_head_pose_annotations();
+            status_message_ = "Cleared head pose for " + filename;
+        } catch (const std::exception& error) {
+            status_message_ = std::string("Head pose save failed: ") + error.what();
+        }
+    }
+
+    void save_head_pose_annotations() const {
+        if (!head_pose_file_.parent_path().empty()) {
+            std::filesystem::create_directories(head_pose_file_.parent_path());
+        }
+        const auto temporary_path = head_pose_file_.string() + ".tmp";
+        std::ofstream output(temporary_path, std::ios::trunc);
+        if (!output) {
+            throw std::runtime_error("Cannot create head pose file: " + temporary_path);
+        }
+        output << "frame_number,filename,yaw_deg,pitch_deg,roll_deg\n";
+        output << std::fixed << std::setprecision(2);
+        for (const auto& entry : head_pose_annotations_) {
+            const auto& pose = entry.second;
+            output << pose.frame_number << ',' << pose.filename << ','
+                   << pose.yaw_deg << ',' << pose.pitch_deg << ','
+                   << pose.roll_deg << '\n';
+        }
+        output.flush();
+        if (!output) {
+            throw std::runtime_error("Failed while writing head pose annotations");
+        }
+        output.close();
+        std::error_code error;
+        std::filesystem::rename(temporary_path, head_pose_file_, error);
+        if (error) {
+            std::filesystem::remove(head_pose_file_, error);
+            error.clear();
+            std::filesystem::rename(temporary_path, head_pose_file_, error);
+            if (error) {
+                throw std::runtime_error("Cannot publish head pose annotations: " + error.message());
+            }
         }
     }
 
@@ -774,6 +954,26 @@ private:
             cv::circle(image, point, radius, color, 2, cv::LINE_AA);
             cv::putText(image, annotation.landmark, point + cv::Point(8, -5),
                         cv::FONT_HERSHEY_SIMPLEX, 0.32, color, 1, cv::LINE_AA);
+        }
+        if (head_pose_mode_) {
+            const auto pose = head_pose_annotations_.find(filename);
+            std::ostringstream line;
+            line << "HEAD POSE LABEL | ";
+            if (pose != head_pose_annotations_.end()) {
+                line << std::fixed << std::setprecision(1)
+                     << "yaw " << pose->second.yaw_deg
+                     << "  pitch " << pose->second.pitch_deg
+                     << "  roll " << pose->second.roll_deg;
+            } else {
+                line << "not labelled";
+            }
+            line << " | selected "
+                 << (active_pose_axis_ == 0 ? "YAW" :
+                     active_pose_axis_ == 1 ? "PITCH" : "ROLL")
+                 << " | [ ] = -/+ 5 deg";
+            cv::putText(image, line.str(), cv::Point(10, 112),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.40,
+                        cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
         }
     }
 
@@ -1108,9 +1308,13 @@ private:
     double speed_{1.0};
     std::string status_message_;
     std::filesystem::path annotation_file_;
+    std::filesystem::path head_pose_file_;
     std::map<std::pair<std::string, std::string>, LandmarkAnnotation> annotations_;
+    std::map<std::string, HeadPoseAnnotation> head_pose_annotations_;
     bool annotation_mode_{false};
     bool annotate_head_{true};
+    bool head_pose_mode_{false};
+    int active_pose_axis_{0};
     std::string active_hand_side_{"left"};
     std::size_t active_joint_index_{0U};
     bool redraw_requested_{false};
