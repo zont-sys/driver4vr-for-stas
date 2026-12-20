@@ -1,5 +1,6 @@
 #include "driver4vr/camera_calibration.hpp"
 #include "driver4vr/depth_anchor_detector.hpp"
+#include "driver4vr/hand_identity_tracker.hpp"
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include "driver4vr/pgm_sequence.hpp"
@@ -259,6 +260,83 @@ int main() {
         head_record.orientation_confidence = 0.0F;
         head_record.position.id = TrackId::LeftHand;
         require(!valid_tracked_head(head_record), "head record must carry the Head semantic ID");
+
+        // Anatomical hand IDs are calibrated explicitly and preserved by 3D motion.
+        HandIdentityConfig identity_config;
+        identity_config.temporal.min_cutoff_hz = 20.0;
+        identity_config.temporal.beta = 0.0;
+        identity_config.temporal.max_speed_mps = 12.0;
+        identity_config.temporal.max_prediction_ns = 200'000'000ULL;
+        identity_config.temporal.outlier_gate_m = 0.5;
+        identity_config.max_association_distance_m = 0.5F;
+        identity_config.ambiguity_margin_m = 0.02F;
+        identity_config.max_association_speed_mps = 12.0F;
+
+        HandIdentityTracker hand_identity(identity_config);
+        hand_identity.calibrate(
+            Point3f{-0.30F, 0.0F, 1.5F},
+            Point3f{0.30F, 0.0F, 1.5F},
+            2'000'000'000ULL);
+
+        const auto candidate = [](float x) {
+            AnchorCandidate result;
+            result.position_m = Point3f{x, 0.0F, 1.5F};
+            result.confidence = 0.9F;
+            result.depth_mm = 1500;
+            result.support_pixels = 20;
+            return result;
+        };
+
+        // Candidate order is deliberately right then left.
+        const auto before_crossing = hand_identity.update(
+            {candidate(0.15F), candidate(-0.15F)}, 2'033'000'000ULL);
+        require(before_crossing.left_hand.id == TrackId::LeftHand &&
+                before_crossing.right_hand.id == TrackId::RightHand,
+                "hand IDs should follow the calibration, not candidate vector order");
+
+        // The hands pass each other; the input order is again reversed.
+        const auto after_crossing = hand_identity.update(
+            {candidate(-0.30F), candidate(0.30F)}, 2'099'000'000ULL);
+        require(!after_crossing.identity_ambiguous,
+                "motion prediction should disambiguate a normal hand crossing");
+        require(after_crossing.left_hand.id == TrackId::LeftHand &&
+                after_crossing.right_hand.id == TrackId::RightHand,
+                "semantic hand IDs should remain stable through a crossing");
+        require(after_crossing.left_hand.position_m.x > after_crossing.right_hand.position_m.x,
+                "left-hand track should follow the calibrated left hand after it crosses image centre");
+
+        const auto ambiguous_pair = hand_identity.update(
+            {candidate(0.0F)}, 2'132'000'000ULL);
+        require(ambiguous_pair.identity_ambiguous,
+                "a single candidate equidistant from both predicted hands must be marked ambiguous");
+
+        const auto lost_pair = hand_identity.update({}, 2'400'000'001ULL);
+        require(lost_pair.left_hand.state == TrackingState::Lost &&
+                lost_pair.right_hand.state == TrackingState::Lost,
+                "both hand tracks should expire after the bounded prediction horizon");
+
+        const auto post_loss_candidates = hand_identity.update(
+            {candidate(-0.25F), candidate(0.25F)}, 2'433'000'001ULL);
+        require(post_loss_candidates.identity_ambiguous,
+                "identity should not be guessed after both tracks have expired");
+
+        hand_identity.calibrate(
+            Point3f{-0.25F, 0.0F, 1.5F},
+            Point3f{0.25F, 0.0F, 1.5F},
+            2'466'000'001ULL);
+        require(hand_identity.calibrated(), "explicit recalibration should restore hand identity tracking");
+
+        bool rejected_close_calibration = false;
+        try {
+            hand_identity.calibrate(
+                Point3f{0.0F, 0.0F, 1.5F},
+                Point3f{0.01F, 0.0F, 1.5F},
+                2'499'000'001ULL);
+        } catch (const std::invalid_argument&) {
+            rejected_close_calibration = true;
+        }
+        require(rejected_close_calibration,
+                "hand identity calibration should require distinct anatomical hand positions");
 
         // One Euro filtering, short-gap prediction, expiration, and reacquisition.
         TemporalFilterConfig temporal_config;
