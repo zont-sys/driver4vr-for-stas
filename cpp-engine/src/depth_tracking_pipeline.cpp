@@ -27,6 +27,19 @@ DepthTrackingFrame DepthTrackingPipeline::process(
 
     DepthTrackingFrame result;
     result.body_found = candidates.body_found;
+    result.body_size_valid = candidates.floor_geometry_valid;
+    result.body_bounds_valid = candidates.body_bounds_valid;
+    result.body_min_x_px = candidates.body_min_x_px;
+    result.body_min_y_px = candidates.body_min_y_px;
+    result.body_max_x_px = candidates.body_max_x_px;
+    result.body_max_y_px = candidates.body_max_y_px;
+    result.body_width_mm = candidates.body_width_mm;
+    result.body_height_mm = candidates.body_height_mm;
+    result.body_depth_mm = candidates.body_depth_mm;
+    result.floor_geometry_valid = candidates.floor_geometry_valid;
+    result.scene_plane_count = candidates.scene_plane_count;
+    result.head_profile_used = candidates.head_profile_used;
+    result.head_profile_stage = candidates.head_profile_stage;
     result.hand_candidates = candidates.hands;
 
     if (candidates.head) {
