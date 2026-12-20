@@ -303,3 +303,14 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - В шаге Python unit tests выполнено 7 тестов, результат OK; это включает 3 новых теста archive audit.
 - Archive audit для commit 6931f29e и последующих коммитов падает не из-за checkout или кода: лог показывает, что sidecar и ZIP действительно не содержат landmarks.csv; exit code 2 — ожидаемое состояние до публикации реальной разметки.
 - Следующий C++ workflow на commit c2962da0 ещё выполнялся на момент записи; исходный код после успешно проверенного 29636cf8 не менялся, последующие изменения — документация.
+
+
+### Анализ C++ recording artifact и исправление выбора hand track (2026-12-21)
+- Скачан и разобран artifact kinect-recording-reports из успешного C++ CI run 50666821667 (commit 29636cf8). Конечные состояния semantic tracks: head observed 712 / predicted 20 / lost 0; left hand observed 702 / predicted 26 / lost 4; right hand observed 687 / predicted 41 / lost 4.
+- Все 7 кадров, где DepthAnchorDetector не выбрал человека, всё равно имеют valid OnlyKinect skeleton и обе semantic hands observed (confidence примерно 0.82–0.87). Поэтому не считать эти 7 кадров потерей головы/кистей: это пропуск геометрических proposals, компенсированный OnlyKinect.
+- Найден отдельный edge case depth_000566.pgm: геометрические hand proposals есть, upper skeleton valid, но OnlyKinect left/right hand points потеряны. Старый pipeline безусловно копировал skeleton hand points при anatomical_sides_valid и мог перезаписать валидный geometry fallback состоянием Lost.
+- Исправление в C++: добавлен prefer_tracked_point(fallback, preferred), который не позволяет invalid/Lost preferred track затирать валидный fallback; observed имеет приоритет над predicted, далее учитываются timestamp/confidence, mismatched TrackId отклоняется. DepthTrackingPipeline теперь выбирает hand tracks независимо для каждой стороны.
+- Добавлены C++ unit tests на Lost skeleton fallback, observed-vs-predicted priority, recovery и запрет cross-hand ID.
+- Измеренный CI-runner baseline из того же artifact: depth anchor mean 5.07 ms / p95 8.98; OnlyKinect detector 2.30 / 3.70; estimator 5.91 / 15.67; full pipeline 13.32 / 23.42; p99 pipeline 26.38 ms. Это не замер на целевом i5 пользователя.
+- Результаты и оговорки внесены в PLAN.md. Последний HEAD: ed42a10f4106b9158cfa673f0287266758f4750a05d2bea5cbc39e8dd317ee34.
+- C++ CI для кода с prefer_tracked_point (commit aa7d9821) ещё выполнялся на момент записи; дождаться GCC/Clang/CTest, не заявлять pass до завершения.
