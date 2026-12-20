@@ -210,7 +210,7 @@ private:
         driver4vr::save_camera_intrinsics(session_directory_ / "camera_intrinsics.txt", intrinsics_);
         std::cout << "Kinect intrinsics saved: fx=" << intrinsics_.fx
                   << ", fy=" << intrinsics_.fy << ", cx=" << intrinsics_.cx
-                  << ", cy=" << intrinsics_.cy << '\\n';
+                  << ", cy=" << intrinsics_.cy << '\n';
     }
 
     void close() noexcept {
