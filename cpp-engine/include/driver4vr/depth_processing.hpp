@@ -20,6 +20,8 @@ struct SegmentationConfig {
     std::uint16_t max_depth_mm{5000};
     std::size_t min_area{12};
     std::size_t max_area{100000};
+    // Prevent gradual room/floor depth gradients from chaining into one component.
+    std::uint16_t max_component_depth_span_mm{650};
 };
 [[nodiscard]] std::vector<Component2D> find_depth_components(
     const DepthFrame& frame,
