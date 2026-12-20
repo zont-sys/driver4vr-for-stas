@@ -108,7 +108,7 @@ Point3f HandIdentityTracker::predict(
 bool HandIdentityTracker::active(
     const TrackMemory& track, TimestampNs timestamp_ns) const noexcept {
     return track.has_observation && timestamp_ns >= track.last_observed_timestamp_ns &&
-           timestamp_ns - track.last_observed_timestamp_ns <= config_.temporal.max_reacquisition_gap_ns;
+           timestamp_ns - track.last_observed_timestamp_ns <= config_.temporal.max_prediction_ns;
 }
 
 void HandIdentityTracker::record_observation(
