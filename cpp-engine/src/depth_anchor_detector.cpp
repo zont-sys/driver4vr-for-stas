@@ -128,24 +128,64 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
         return output;
     }
 
-    const auto& body = *body_it;
-    output.body_area = body.area;
-    output.body_found = true;
+    const auto& base_body = *body_it;
+    std::vector<const Component2D*> silhouette_components{&base_body};
 
+    // Re-attach nearby, depth-compatible components: an extended arm can be
+    // disconnected from the torso by a depth discontinuity or a one-pixel gap.
+    const float base_width = static_cast<float>(base_body.max_x - base_body.min_x + 1);
+    const float base_height = static_cast<float>(base_body.max_y - base_body.min_y + 1);
+    const float base_center_x = (static_cast<float>(base_body.min_x) +
+                                 static_cast<float>(base_body.max_x)) * 0.5F;
+    const float base_center_y = (static_cast<float>(base_body.min_y) +
+                                 static_cast<float>(base_body.max_y)) * 0.5F;
+    const float attach_margin_x = std::max(60.0F, base_width * 0.75F);
+    const float attach_margin_y = std::max(40.0F, base_height * 0.25F);
+    const std::size_t max_attached_area = std::max(
+        config_.min_hand_pixels * 16U,
+        static_cast<std::size_t>(static_cast<double>(base_body.area) * 0.75));
+
+    std::size_t body_min_x = base_body.min_x;
+    std::size_t body_max_x = base_body.max_x;
+    std::size_t body_min_y = base_body.min_y;
+    std::size_t body_max_y = base_body.max_y;
+    output.body_area = base_body.area;
+
+    for (const auto& component : components) {
+        if (&component == &base_body || component.area > max_attached_area) {
+            continue;
+        }
+        if (std::abs(component.center_x - base_center_x) > attach_margin_x ||
+            std::abs(component.center_y - base_center_y) > attach_margin_y ||
+            std::abs(component.median_depth_mm - base_body.median_depth_mm) > 800.0F) {
+            continue;
+        }
+
+        silhouette_components.push_back(&component);
+        output.body_area += component.area;
+        body_min_x = std::min(body_min_x, component.min_x);
+        body_max_x = std::max(body_max_x, component.max_x);
+        body_min_y = std::min(body_min_y, component.min_y);
+        body_max_y = std::max(body_max_y, component.max_y);
+    }
+
+    output.body_found = true;
     const std::size_t width = frame.width;
     const std::size_t height = frame.height;
     std::vector<std::uint8_t> body_mask(width * height, 0);
-    for (const auto pixel_index : body.pixel_indices) {
-        if (pixel_index < body_mask.size()) {
-            body_mask[pixel_index] = 1;
+    for (const auto* component : silhouette_components) {
+        for (const auto pixel_index : component->pixel_indices) {
+            if (pixel_index < body_mask.size()) {
+                body_mask[pixel_index] = 1;
+            }
         }
     }
 
-    const float body_width = static_cast<float>(body.max_x - body.min_x + 1);
-    const float body_height = static_cast<float>(body.max_y - body.min_y + 1);
-    const float body_center_x = (static_cast<float>(body.min_x) +
-                                 static_cast<float>(body.max_x)) * 0.5F;
-    const float body_top = static_cast<float>(body.min_y);
+    const float body_width = static_cast<float>(body_max_x - body_min_x + 1);
+    const float body_height = static_cast<float>(body_max_y - body_min_y + 1);
+    const float body_center_x = (static_cast<float>(body_min_x) +
+                                 static_cast<float>(body_max_x)) * 0.5F;
+    const float body_top = static_cast<float>(body_min_y);
     const float head_bottom = body_top + body_height * config_.head_top_fraction;
     const float head_half_width = body_width * config_.head_half_width_fraction;
 
@@ -153,20 +193,22 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     // central cap. The ROI follows the detected silhouette, not fixed pixels.
     std::vector<PixelSample> head_samples;
     head_samples.reserve(config_.min_head_pixels * 4);
-    for (const auto pixel_index : body.pixel_indices) {
-        const auto x = pixel_index % width;
-        const auto y = pixel_index / width;
-        const float fx = static_cast<float>(x);
-        const float fy = static_cast<float>(y);
-        if (fy > head_bottom || std::abs(fx - body_center_x) > head_half_width) {
-            continue;
+    for (const auto* component : silhouette_components) {
+        for (const auto pixel_index : component->pixel_indices) {
+            const auto x = pixel_index % width;
+            const auto y = pixel_index / width;
+            const float fx = static_cast<float>(x);
+            const float fy = static_cast<float>(y);
+            if (fy > head_bottom || std::abs(fx - body_center_x) > head_half_width) {
+                continue;
+            }
+            const auto depth = frame.depth_mm[pixel_index];
+            if (depth < config_.segmentation.min_depth_mm ||
+                depth > config_.segmentation.max_depth_mm) {
+                continue;
+            }
+            head_samples.push_back(PixelSample{fx, fy, depth});
         }
-        const auto depth = frame.depth_mm[pixel_index];
-        if (depth < config_.segmentation.min_depth_mm ||
-            depth > config_.segmentation.max_depth_mm) {
-            continue;
-        }
-        head_samples.push_back(PixelSample{fx, fy, depth});
     }
 
     if (head_samples.size() >= config_.min_head_pixels) {
@@ -195,7 +237,8 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     const float nms_radius_squared = nms_radius * nms_radius;
     const int radius = static_cast<int>(std::ceil(patch_radius));
 
-    for (const auto pixel_index : body.pixel_indices) {
+    for (const auto* component : silhouette_components) {
+      for (const auto pixel_index : component->pixel_indices) {
         const auto x = pixel_index % width;
         const auto y = pixel_index / width;
         if (!is_boundary_pixel(x, y, width, height, body_mask)) {
@@ -284,6 +327,7 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
         } else {
             proposals.push_back(std::move(proposal));
         }
+      }
     }
 
     std::sort(proposals.begin(), proposals.end(),
