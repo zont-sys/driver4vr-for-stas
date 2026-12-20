@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 namespace driver4vr {
@@ -15,6 +18,80 @@ bool is_pgm_file(const std::filesystem::path& path) {
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     return extension == ".pgm";
+}
+
+std::uint64_t parse_u64(const std::string& value, const char* field) {
+    try {
+        std::size_t used = 0;
+        const auto parsed = std::stoull(value, &used);
+        if (used != value.size()) {
+            throw std::invalid_argument("trailing data");
+        }
+        return static_cast<std::uint64_t>(parsed);
+    } catch (const std::exception&) {
+        throw std::runtime_error(std::string("Invalid recording metadata field: ") + field);
+    }
+}
+
+std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metadata(
+    const std::filesystem::path& path) {
+    std::unordered_map<std::string, RecordedDepthFrameMetadata> result;
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
+        return result;
+    }
+    if (error) {
+        throw std::runtime_error("Cannot inspect recording metadata: " + error.message());
+    }
+
+    std::ifstream input(path);
+    if (!input) {
+        throw std::runtime_error("Cannot open recording metadata: " + path.string());
+    }
+
+    std::string line;
+    if (!std::getline(input, line) ||
+        line != "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns") {
+        throw std::runtime_error("Unsupported recording metadata header: " + path.string());
+    }
+
+    std::size_t line_number = 1;
+    while (std::getline(input, line)) {
+        ++line_number;
+        if (line.empty()) {
+            continue;
+        }
+
+        std::stringstream row(line);
+        std::string filename;
+        std::string frame_index;
+        std::string sensor_timestamp;
+        std::string arrival_timestamp;
+        std::string extra;
+        if (!std::getline(row, filename, ',') ||
+            !std::getline(row, frame_index, ',') ||
+            !std::getline(row, sensor_timestamp, ',') ||
+            !std::getline(row, arrival_timestamp, ',') ||
+            std::getline(row, extra, ',')) {
+            throw std::runtime_error("Malformed recording metadata at line " +
+                                     std::to_string(line_number));
+        }
+
+        const auto sensor_value = parse_u64(sensor_timestamp, "sensor_timestamp_ms");
+        if (sensor_value > 0xffffffffULL || filename.empty()) {
+            throw std::runtime_error("Recording metadata value out of range at line " +
+                                     std::to_string(line_number));
+        }
+
+        RecordedDepthFrameMetadata metadata{
+            parse_u64(frame_index, "frame_index"),
+            static_cast<std::uint32_t>(sensor_value),
+            parse_u64(arrival_timestamp, "arrival_monotonic_ns")
+        };
+        result[filename] = metadata;
+    }
+
+    return result;
 }
 
 } // namespace
@@ -52,6 +129,17 @@ PgmSequenceSource::PgmSequenceSource(std::filesystem::path directory, bool loop)
     if (files_.empty()) {
         throw std::invalid_argument("No .pgm depth frames found in: " + directory_.string());
     }
+
+    const auto metadata_by_filename = load_recording_metadata(directory_ / "recording.csv");
+    metadata_.reserve(files_.size());
+    for (const auto& file : files_) {
+        const auto found = metadata_by_filename.find(file.filename().string());
+        if (found == metadata_by_filename.end()) {
+            metadata_.push_back(std::nullopt);
+        } else {
+            metadata_.push_back(found->second);
+        }
+    }
 }
 
 std::optional<DepthFrame> PgmSequenceSource::next() {
@@ -80,6 +168,7 @@ std::optional<DepthFrame> PgmSequenceSource::next() {
     }
 
     current_path_ = path;
+    current_metadata_ = metadata_[next_index_];
     ++next_index_;
     ++frames_read_;
     return frame;
@@ -89,6 +178,7 @@ void PgmSequenceSource::rewind() noexcept {
     next_index_ = 0;
     frames_read_ = 0;
     current_path_.clear();
+    current_metadata_.reset();
 }
 
 } // namespace driver4vr
