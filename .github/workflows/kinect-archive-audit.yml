@@ -12,8 +12,10 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out main branch
         uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Inspect committed recording archive
         run: |
           python3 tools/inspect_kinect_archive.py \
