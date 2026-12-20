@@ -329,9 +329,8 @@ struct OnlyKinectSkeletonAdapter::Impl {
                 break;
             }
         }
-        if (selected == nullptr && skeletons.size() == 1U) {
-            selected = &skeletons.front();
-        }
+        // Never substitute an unrelated sole skeleton when the selected
+        // person ID did not match. A missing match is safer than an identity swap.
         if (selected == nullptr) {
             UpperBodySkeleton empty;
             empty.upstream_detected_people = static_cast<int>(detected_people.size());
