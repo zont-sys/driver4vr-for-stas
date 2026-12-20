@@ -348,3 +348,10 @@ USB timeout. Тогда нужно проверить питание Kinect 360,
 физический USB-порт (без хаба); это не исправляется кодом трекера.
 
 Поворот спиной сам по себе не обязательно означает потерю трекинга: камера всё ещё может видеть глубину тела, но готовый скелетный трекер может потерять суставы. Поэтому предсказание закрывает только краткие провалы; оно не заменяет оценку позы и не должно бесконечно угадывать движение.
+
+
+## Native C++ engine (new development path)
+
+The initial C++20 foundation now lives in [`cpp-engine/`](cpp-engine/README.md). It deliberately coexists with the Python prototype: no existing Python tracking path has been removed or replaced.
+
+Current native milestone: offline PGM depth playback, 8-connected depth-component extraction, approximate 3D back-projection, a JSON inspection tool, and CTest coverage. These components are anonymous depth candidates, **not yet head/hand detections**. Live Kinect capture, anatomical left/right identity, head orientation and VR output remain future milestones. See the [C++ engine README](cpp-engine/README.md) for build instructions.
