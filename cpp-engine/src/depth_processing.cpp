@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 namespace driver4vr {
 std::vector<Component2D> find_depth_components(
     const DepthFrame& frame, const CameraIntrinsics& intrinsics, const SegmentationConfig& config) {
