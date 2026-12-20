@@ -1,60 +1,20 @@
-# Использованные внешние рекомендации
+# C++ architecture references
 
-Ссылки из запроса использованы как описание подходов, а не как обязательные
-зависимости и не как код, скопированный в проект.
+These projects inform the maintained native implementation. They are references, not all mandatory runtime dependencies.
 
-## OpenKinect/libfreenect
+## Capture and classical computer vision
 
-Используем подтверждённый Python API `freenect`:
+- [OpenKinect / libfreenect](https://github.com/OpenKinect/libfreenect) — Kinect v1 USB capture, depth modes, timestamps and factory calibration. The repository's vendored source is reused.
+- [OpenCV](https://opencv.org/) — Depth image preprocessing, morphology, contours, visualization and optional classic CV helpers.
+- [Eigen](https://eigen.tuxfamily.org/) — Candidate library for 3D transforms, rotations and linear algebra when project-owned math is no longer sufficient.
+- [Point Cloud Library](https://pointclouds.org/) and [Open3D](https://www.open3d.org/) — Offline point-cloud experiments only; avoid adding either to the minimum runtime without measured need.
 
-- `init`, `num_devices`, `open_device`, `shutdown` — жизненный цикл устройства;
-- `set_video_mode(..., RESOLUTION_MEDIUM, VIDEO_IR_8BIT)` — сырой 8-bit IR;
-- `set_depth_mode(..., RESOLUTION_MEDIUM, DEPTH_MM)` — сырая метрическая глубина;
-- `set_video_callback`/`set_depth_callback`, `start_video`/`start_depth`,
-  `process_events`, `stop_video`/`stop_depth`, `close_device` — callback-потоки.
-- Callback timestamp libfreenect — 32-битный счётчик 60 MHz; значения unwrap-
-  ятся с учётом переполнения и переводятся в монотонные секунды.
+## Temporal tracking and model inference
 
-`VIDEO_RGB` и `DEPTH_REGISTERED` в трекинге не используются. IR и depth
-остаются в своих исходных координатных сетках; для 3D применяется калибровка
-depth-камеры, а не регистрация в RGB.
+- [ONNX Runtime](https://onnxruntime.ai/) — Optional C++ inference for portable ONNX models; CPU remains the required baseline, CUDA is optional.
+- [NVIDIA A2J Hand Pose Estimation](https://github.com/NVIDIA-AI-IOT/a2j_handpose_3d) — Candidate hand/finger joint refiner for cropped Depth ROIs. It is not a full-frame two-hand detector; verify the current model format, operators and licence before integration.
+- [HandTracker_KinectV1](https://github.com/jonasfehr/HandTracker_KinectV1) — Historical Kinect v1 palm/contour and depth-geometry ideas; port algorithms selectively rather than importing its legacy framework stack.
 
-## clovistessier/kinect-hand-tracker-osc
+## Dataset references
 
-Из README и исходного `ofApp.cpp` взят алгоритм для стационарной камеры:
-порог near/far по глубине, поиск отдельных связных blob-областей, фильтрация
-по площади, получение центра в координатах кадра, перевод depth в 3D и
-сопоставление найденных областей с предыдущим кадром. В Python-версии
-используется scanline/union-find разметка 8-связных компонент; openFrameworks,
-OSC и OpenCV не добавляются. Существующий JSON/UDP bridge сохраняется.
-Исходный пример отслеживает только кисти и сам по себе не определяет
-ориентацию головы.
-
-## jonasfehr/HandTracker_KinectV1
-
-Из README взят принцип palm/hand tracking по depth contour и перевод результата
-в real-world координаты. Его openFrameworks addons и Mac-проект не являются
-зависимостями этого приложения.
-
-## kronihias/head-pose-estimation
-
-Указанный URL README сейчас возвращает 404, поэтому из него не копируются
-функции или структуры. Оценка головы будет реализована геометрически по depth
-карте и явно помечена как detector, а не как готовый skeleton SDK.
-
-## ETH Zürich AvatarPoser / EgoPoser
-
-Берём только контракт sparse-input: head + left/right hand, временное окно и
-устойчивость к пропущенным hand observations. В частности, `prepare_data.py` и
-модели `AvatarPoser`/`EgoPoser` не подключаются к runtime: они требуют PyTorch,
-SMPL/AMASS и обученных весов. Наш `HandVisibilityTracker` реализует лёгкое
- детерминированное поведение из запроса — per-hand visibility, 250 ms
- экстраполяция в body-local frame, neutral rest pose и 120 ms reacquisition blend.
-
-## GPU backend
-
-Detector optionally uses CuPy arrays for depth masks/ROI operations when CUDA is
-available. This is an optional runtime dependency only; the default core/tests
-remain CPU-compatible. The installed system has a GTX 1650 and NVIDIA CUDA
-driver, but Python CuPy is not currently installed, so GPU execution still
-requires the user to install the distro package and verify measured FPS.
+Datasets researched during the Python prototype are archived in [legacy/DATASETS.md](legacy/DATASETS.md). BIWI can inform head position/orientation; NYU/MSRA/ICVL-style datasets can inform hand pose. Verify data terms and camera/calibration differences before training or redistribution. Synthetic-only metrics are never accepted as real Kinect accuracy.

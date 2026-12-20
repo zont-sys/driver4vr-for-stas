@@ -1,7 +1,10 @@
 .venv/
+legacy/.venv/
 data/
+legacy/data/
 __pycache__/
 *.py[cod]
+.pytest_cache/
 
 # Captured Kinect depth recordings (local datasets)
 recordings/

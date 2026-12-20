@@ -1,143 +1,154 @@
-# План: Kinect 360 → предсказанный трекинг → VR
+# Driver4VR C++20 roadmap
 
-## Цель и ограничения
+## Project direction
 
-Сделать кроссплатформенное приложение для трекинга тела с низкой задержкой и предсказанием позы при кратком пропадании тела из кадра. Приоритет разработки и проверки — Linux; Windows поддерживается отдельным адаптером. Первая реальная камера — Kinect for Xbox 360 (Kinect v1).
+The maintained application is a native C++20 Kinect 360 tracking engine. The old Python application, tests, scripts, datasets documentation, and model artifacts are archived under legacy/. Python is not a runtime dependency.
 
-**Важно:** Kinect 360 уже проверен через `libfreenect` на Linux: RGB/depth отображаются в `freenect-glview`. `libfreenect` не выдаёт готовые суставы скелета, поэтому для головы и двух рук нужен отдельный pose-estimator. Симулятор нужен только для разработки общего ядра.
+The selected architecture is hybrid tracking:
 
-## Архитектура
+- classical computer vision and depth geometry are responsible for full-frame discovery and the primary runtime path;
+- temporal tracking maintains stable object identity and suppresses sensor jitter;
+- small neural models may refine only the tasks where measured real-camera results show a repeatable benefit;
+- every neural model is optional and runs through ONNX Runtime in C++.
 
-1. **Источники кадров** — единый интерфейс; Kinect 360/Linux (libfreenect), Kinect 360/Windows (Kinect SDK v1), позднее обычная веб-камера.
-2. **Оценка скелета** — переводит данные устройства/модели в нормализованный кадр: положение и ориентация корпуса, суставы, уверенность и монотонная временная метка.
-3. **Предсказание** — экстраполяция движения корпуса и суставов на небольшой горизонт; при временной окклюзии продолжает движение с затухающей уверенностью и ограничением максимального времени предсказания.
-4. **Выходы** — сейчас JSON/UDP для отладки и будущего bridge; далее адаптер SteamVR/OpenVR или совместимого трекерного драйвера.
-5. **UI и калибровка** — после проверки захвата: выбор источника, статус датчика, калибровка пола/роста и настройка сглаживания/горизонта.
+Do not force a neural network to solve every stage. Do not make CUDA mandatory.
 
-## Этапы
+## Runtime architecture
 
-- [x] Описать формат данных и границы платформенных адаптеров.
-- [x] Реализовать независимое от SDK ядро, ограниченное предсказание и тесты.
-- [x] Добавить демонстрационный источник и UDP-вывод для проверки без камеры.
-- [x] Подключить Kinect 360 на Linux: USB/питание и цветной поток проверены, kernel V4L2-захват добавлен.
-- [x] Скачать исходники `libfreenect` в `third_party/libfreenect`.
-- [x] Установить системный пакет `libfreenect` и проверить наличие udev-правил.
-- [x] Проверить прямой доступ `libfreenect`: Kinect найден, аудиопрошивка загружена, микрофонный поток запущен.
-- [x] Подтвердить RGB/depth в `freenect-glview` и добавить Python callback-source `libfreenect`.
-- [x] Добавить отдельный сырой IR 8-bit source без RGB.
-- [x] Добавить GUI-панель raw IR/depth и статусов детектора на localhost.
-- [x] Перевести GUI на medium DEPTH_MM, отключить лишний IR-video endpoint и масштабировать detector stride.
-- [x] Добавить экспериментальный CUDA detector backend через CuPy и `--compute` переключатель.
-- [ ] Оптимизировать CUDA детектор без синхронных scalar readbacks; текущая проверка показывает низкую частоту кадров, поэтому `auto` временно остаётся CPU.
-- [x] Измерить benchmark геометрического CPU, нейросетевого CPU (NumPy) и нейросетевого CUDA (CuPy) на синтетических 640×480 depth-кадрах (`scripts/benchmark_detectors.py`); `auto` остаётся CPU, CUDA включается только явно (`--compute cuda`).
-- [x] Оставить medium DEPTH_MM, отключить отдельный IR video endpoint в live-режиме и использовать stride-4 detector; IR-проектор работает для depth.
-- [ ] Измерить FPS в поддерживаемом medium `DEPTH_MM` режиме на реальном Kinect; не включать неподдерживаемый low mode.
-- [x] Реализовать per-hand visibility state, 250 ms local prediction, neutral rest pose и 120 ms reacquisition blend.
-- [x] Добавить per-point контракт: `TrackedPoint`/`TrackedHead`, состояния `observed`/`predicted`/`lost`, раздельный confidence позиции и ориентации головы, `source` у суставов, `format_version: 2` в JSON.
-- [x] Заменить предсказание только измеряемых точек: PointTracker (голова + две кисти) с адаптивным сглаживанием, clamp линейной/угловой скорости, независимыми состояниями и нулевым confidence после горизонта.
-- [x] Добавить математический BodySolver: калибровка пропорций, плечи/позвоночник/таз/ноги, двухзвенная IK рук с pole-вектором, clamp недостижимых целей; все расчётные суставы помечены `estimated`.
-- [x] Подключить `TrackingPipeline` к `kinect-track`, GUI и JSON/UDP; сохранить `demo` и старые поля JSON.
-- [x] Добавить нейросетевой depth-only detector головы/кистей (компактная CNN, 124k параметров, NumPy/CuPy runtime, экспорт `.npz`), выдающий 3D-позиции головы и кистей, а также ориентацию головы (quaternion) с отдельным `head_rotation_confidence`; геометрический baseline оставлен как fallback.
-- [ ] Добавить запись/повтор Depth/IR сессий и метрики ошибок/латентности.
-- [x] Добавить экспериментальный геометрический detector головы/кистей по `DEPTH_MM` и синхронный сырой IR source без RGB.
-- [ ] Проверить detector на реальном пользователе/движении и откалибровать ROI, intrinsics, стороны рук и высоту Kinect; модель пока обучена только на синтетике, реальные датасеты (BIWI/NYU/MSRA — см. `DATASETS.md`) ещё не подключены как загрузчики.
-- [ ] Собрать локальную `libfreenect` после установки `cmake`.
-- [ ] Переключить kernel-драйвер в depth-режим и проверить реальный глубинный поток.
-- [ ] Выбрать и проверить источник скелетных суставов для Linux (совместимый OpenNI/NiTE либо отдельная модель позы для depth-кадров). Не считать этот этап решённым одной установкой libfreenect.
-- [ ] Реализовать адаптер Kinect SDK v1 для Windows и привести его суставы к общему формату.
-- [ ] Измерить задержку и качество предсказания при повороте спиной и кратких окклюзиях; добавить запись/повтор реальных кадров.
-- [ ] Добавить VR bridge и проверить получение треков в выбранном VR runtime.
-- [ ] Добавить обычную web-camera как отдельный RGB-источник и соответствующий pose-estimator.
+    Kinect 360
+      -> libfreenect capture adapter
+      -> DepthFrame (uint16 millimetres + monotonic timestamp)
+      -> depth preprocessing / segmentation
+      -> geometric candidate detection
+           +-> head candidate -> calibrated XYZ
+           +-> hand candidates -> calibrated XYZ
+      -> temporal tracking + anatomical identity association
+      -> head + left-hand + right-hand result
+      -> later: VR / UDP output
 
+Optional refiners attach after geometry has found an object or ROI:
 
-- [x] Добавить CPU-трекинг кистей по 8-связным depth-blob компонентам:
-  near/far фильтр, ограничение площади и сопоставление областей между кадрами.
-- [x] Добавить гибридный detector: CNN даёт положение/ориентацию головы,
-  depth blobs заменяют CNN-оценки кистей при наличии корректных компонент;
-  `auto` выбирает гибрид при наличии весов.
-- [ ] Проверить качество головы/угла и обеих кистей на реальной Kinect depth
-  записи; синтетические метрики не считать подтверждением качества на человеке.
+- Head: a compact depth-only CNN estimates Yaw / Pitch / Roll (or quaternion) from a head ROI. Position remains geometry-based; orientation confidence is separate.
+- Hands: A2J is evaluated on cropped hand ROIs to estimate 3D hand joints/fingers. A2J is not the full-frame hand detector and does not replace temporal left/right association.
+- Gestures: start with geometric features (finger distances, joint angles, palm openness); add a compact classifier only if geometric rules are insufficient.
 
-## Критерии готовности прототипа
+## C++ technology choices
 
-- Общее ядро и тесты работают без подключённой камеры и проприетарных SDK.
-- Потеря кадра не вызывает скачка позы; предсказание ограничено по времени, а уверенность уменьшается.
-- Драйверы устройств не протекают в формат ядра и могут собираться/устанавливаться независимо.
-- Успех Linux и Windows подтверждается отдельно на реальном устройстве; симуляция не считается аппаратной проверкой.
+| Technology | Responsibility | Status |
+|---|---|---|
+| C++20 | Runtime, capture, tracking and output | Primary language |
+| Clang / GCC | Compilers | Both supported |
+| CMake / CTest | Build and native tests | In use |
+| libfreenect | Kinect v1 USB/depth capture and factory calibration | Vendored, reused |
+| OpenCV | Depth image processing, contours/morphology and viewer | Viewer in use; detector improvements planned |
+| Eigen | Rotation/linear algebra | Candidate dependency; add only when useful |
+| One Euro Filter | Low-jitter point output with speed response | Implemented baseline |
+| Kalman Filter | Motion prediction / data association | Evaluate alongside One Euro on recordings |
+| ONNX Runtime | Optional C++ neural inference | Planned, never required for geometry-only mode |
+| A2J | Optional 3D hand joints on cropped Depth ROIs | Evaluation planned |
+| PCL / Open3D | Point-cloud experiments and offline analysis | Research-only; not core runtime dependencies |
 
+The current C++ core uses compact project-owned point/math types. Do not add Eigen, PCL, or Open3D just because they are available; add a library only when it solves a measured problem.
 
-## Native C++ migration — staged
+## Performance policy
 
-### Completed foundation
+- Keep the geometry-only runtime CPU-first and independent of CUDA.
+- Do not load neural models while idle. Load an optional model only when its stage is enabled.
+- Prefer one active GPU model at a time on the GTX 1650 Mobile; release it when the stage is disabled.
+- Use ONNX Runtime CUDA Execution Provider only if benchmarks show a benefit over CPU for the actual ROI and model size.
+- Measure capture FPS, preprocessing, detection, association, inference, and end-to-end frame age separately.
+- Initial optimization goals (not measured results): depth preprocessing around 1–3 ms/frame and geometric candidate detection around 2–5 ms/frame on the target machine. Actual capture rate is set by Kinect mode/USB stability and must be measured.
 
-- [x] Add an isolated C++20 project under `cpp-engine/`; preserve the Python prototype.
-- [x] Add a dependency-free metric depth-frame type and offline PGM P2/P5 loader.
-- [x] Add 8-connected depth components with a local depth-discontinuity guard.
-- [x] Back-project component centres to approximate metric 3D coordinates.
-- [x] Add a small JSON diagnostic executable and CTest unit test.
-- [x] Add a Linux live Kinect v1 depth viewer using the repository's existing `third_party/libfreenect` source and OpenCV.
-- [x] Add raw 16-bit PGM snapshot capture from the live depth stream.
-- [x] Add Clang/GCC-compatible CMake configuration and CMake/Ninja build-output ignores.
-- [x] Reduce per-frame allocations in component extraction and the live capture callback; measure capture FPS at callback arrival.
-- [ ] Verify the current C++ live viewer on the user's actual Kinect and record real capture FPS, USB stability, and end-to-end display age. A successful core build alone does not count as live-device validation.
+## Current implementation
 
-### Immediate engineering prerequisites
+### Native foundation
 
-1. [x] Add deterministic PGM sequence playback: lexicographical ordering, EOF, rewind, optional looping, consistent-dimension checks, CTest coverage, per-frame candidate inspection, and restoration of recorded sensor/monotonic timestamps from `recording.csv`. Clang/GCC build and test execution still need to be confirmed on the user's machine.
-2. [x] Add a Kinect calibration path: derive focal lengths from the connected device's libfreenect factory camera-to-world mapping and save per-session 640x480 intrinsics beside PGM frames; the sequence inspector loads the saved calibration. [ ] Verify the projected coordinates against known physical targets at multiple distances and image locations on the user's actual sensor.
-3. [x] Define common C++ `TrackedPoint` / `TrackedHead` records with semantic head/left-hand/right-hand IDs, camera-space XYZ, position confidence, monotonic timestamp, `observed` / `predicted` / `lost` state, and separate optional head orientation confidence.
-4. [x] Add a timestamp-aware One Euro point tracker with confidence-decayed short-term constant-velocity prediction, a bounded prediction horizon, duplicate/out-of-order timestamp rejection, and gross-outlier gating. Unit tests cover smoothing, prediction, expiry, reacquisition after loss, and invalid configuration.
-5. [ ] Validate filter parameters and jitter/lag against saved Kinect motion sequences. The live viewer now supports continuous PGM recording with per-frame timestamps; current unit tests are synthetic and are not a real-camera accuracy result.
+- [x] Isolated C++20 project under cpp-engine/; Python source is moved to legacy/.
+- [x] DepthFrame in millimetres and PGM P2/P5 loading.
+- [x] 8-connected depth components with a local depth-edge guard.
+- [x] Live Linux Kinect v1 capture and OpenCV viewer using existing third_party/libfreenect.
+- [x] 16-bit PGM snapshots and continuous recording with frame timestamps in recording.csv.
+- [x] Deterministic recorded-depth sequence playback and sequence inspector.
+- [x] Per-session Kinect factory intrinsics saved and restored by the offline inspector.
+- [x] Common TrackedPoint / TrackedHead result types, confidence and observed/predicted/lost states.
+- [x] Timestamp-aware One Euro filter, bounded prediction, confidence decay, outlier gating and short-gap reacquisition.
+- [x] Geometric head proposal and up to two unordered hand candidates; candidate search includes raised-arm regions and nearby detached depth components.
+- [x] Candidate XYZ from median local depth and session intrinsics.
+- [x] Explicit H1/H2 anatomical calibration and 3D motion-based LEFT/RIGHT association.
+- [x] Integrated DepthTrackingPipeline and live viewer overlay.
 
-### Priority: reliable head + both hands tracking
+These are code baselines. Do not label tracking quality as complete until it is validated on real Kinect sequences.
 
-**This is the main near-term goal. Track only the head and the two hands first. Do not spend this phase on body reconstruction, full skeleton completion, or IK.**
+## Primary milestone: head + both hands
 
-1. [x] **Head detection on the depth map — first geometric baseline implemented.** The C++ detector estimates the head from a body-relative upper-central silhouette cap, with confidence and an absent/lost result. [ ] Validate across real users, body positions, occlusions, and raised-arm poses.
-   - Detect and segment the head from Kinect depth using depth discontinuities, connected regions, shape/size constraints, and temporal continuity.
-   - Use torso/upper-body context only as a spatial prior; do not make the head detector depend on a neural network or on one fixed image coordinate.
-   - Reject background components and invalid depth; expose a confidence score and an explicit lost state.
-   - Validate head position first. Treat yaw/pitch/roll as unavailable or low-confidence until a separate estimator is validated on real labelled Kinect recordings.
+This is the priority before body reconstruction, full skeleton completion or IK.
 
-2. [x] **Detect both hands, including hands raised above the head — unordered candidate baseline implemented.** The detector merges nearby depth-compatible arm components, searches silhouette boundary extremities over the full usable vertical range, and returns up to two candidates without assigning anatomical IDs. [ ] Validate hands near the face/torso, bent elbows, hands directly overhead, and partial occlusions on real recordings.
-   - Search the full valid body workspace; do not clip the hand search region below the head or assume hands must remain at shoulder height.
-   - Detect left and right hand candidates independently of their final anatomical identity. Use depth segmentation, contours/shape and local arm/wrist context.
-   - Handle partial occlusion, hands near the face, hands near the torso, and hands leaving/re-entering the field of view.
-   - Keep the detector modular so an optional model such as A2J can later refine a cropped hand ROI without becoming responsible for full-frame discovery.
+1. Head detection on Depth
+   - Improve the current body-relative head proposal using silhouette geometry, depth discontinuities, shape/size constraints and temporal continuity.
+   - Make it robust to user position, body scale, head rotation, hair/clothing noise and raised arms.
+   - Keep head position confidence independent from head orientation confidence.
+   - Geometry supplies position; a small CNN may later estimate orientation from a cropped head ROI.
 
-3. [x] **Calculate 3D positions from calibrated depth.** Candidate XYZ is computed from median local depth and session-specific Kinect factory intrinsics saved by the live viewer. [ ] Verify metric accuracy with known targets at multiple distances and image locations.
-   - Convert each head/hand detection from pixel coordinates and depth to calibrated camera-space XYZ.
-   - Use validated Kinect intrinsics/registration or the corresponding libfreenect camera-to-world conversion; document coordinate axes, origin, units, and sign conventions.
-   - Reject zero/invalid depth and out-of-range points. Report position confidence separately from any orientation estimate.
-   - Test known targets at multiple distances and image locations; do not treat provisional focal lengths as final calibration.
+2. Both hands, including above-head poses
+   - Search the entire valid upper-body workspace; never impose a fixed below-head ROI.
+   - Combine depth segmentation, contours, compactness/shape, wrist and forearm context.
+   - Keep left/right labels out of the full-frame detector; return unordered candidates first.
+   - Handle hands near the face/torso, bent elbows, overlap, partial depth holes and hands leaving/re-entering the field of view.
+   - A2J may refine a selected hand crop after candidate discovery.
 
-4. [x] **Maintain calibrated anatomical left/right hand IDs through crossings — association baseline implemented.** The live Viewer exposes two numbered candidates and asks the user to explicitly identify the anatomical LEFT hand. 3D motion prediction associates unordered candidates and flags ambiguous matches instead of guessing. Synthetic crossing tests added. [ ] Validate crossings, overlap, and long occlusion on real Kinect sequences.
-   - Establish anatomical identity during a short calibration pose, then maintain it with temporal track association using 3D position, velocity, depth, hand/arm context, and track history.
-   - Never assign anatomical left/right using image halves, screen X alone, or a per-frame nearest-candidate rule.
-   - When hands cross, overlap, or become occluded, preserve track identity using prediction and association gates.
-   - When identity is genuinely ambiguous, mark it uncertain/lost rather than silently swapping left and right.
+3. Calibrated 3D coordinates
+   - Keep source depth in millimetres; output XYZ in metres.
+   - Validate factory intrinsics and coordinate conventions against known physical targets at several distances and image locations.
+   - Reject invalid/zero depth and implausible 3D points.
+   - Record the calibration used for every sequence.
 
-5. [x] **Filter jitter and handle missing frames/occlusion — temporal baseline implemented.** The One Euro tracker smooths positions, bounds short-term prediction, decays confidence, rejects large jumps, transitions through observed/predicted/lost, and limits the first movement when reacquiring after a short lost interval. Hand IDs are predicted only inside the short trusted horizon; after a longer loss the identity is marked ambiguous and the viewer requests recalibration rather than guessing. Synthetic tests added. [ ] Tune filter constants against recorded Kinect movement and measure jitter/lag on real sequences.
-   - Add timestamp-aware filtering (evaluate One Euro and Kalman-style filters) with configurable parameters and velocity limits.
-   - Adapt smoothing to movement speed: suppress sensor jitter while keeping fast hand motion responsive.
-   - Maintain bounded short-term prediction during brief missing detections, decay confidence with elapsed time, and transition explicitly through observed/predicted/lost states.
-   - Reacquire with a controlled blend and outlier rejection; do not snap to a distant false detection or preserve stale positions indefinitely.
-   - Measure stationary jitter, motion lag, reacquisition time, dropped-frame behaviour, and CPU cost on recorded and live Kinect data.
+4. Stable anatomical LEFT/RIGHT IDs
+   - Use a clear calibration pose to bind anatomical identity to the two initial hand tracks.
+   - Associate subsequent unordered candidates using 3D position, velocity, depth, track history and motion gates.
+   - Never use image halves, screen X alone, mirroring, or candidate vector order to determine anatomy.
+   - During crossings/overlap, predict briefly. If two assignments are similarly plausible, report ambiguity rather than swapping IDs.
+   - After a long loss, request recalibration instead of guessing.
 
-### Acceptance criteria for the head + hands milestone
+5. Jitter, missing frames and reacquisition
+   - Retain One Euro for output smoothing; evaluate a Kalman filter for motion state and association.
+   - Use timestamps, bounded velocity and a short prediction horizon.
+   - Decay confidence while predicted; transition explicitly through observed/predicted/lost.
+   - Reject outliers, prevent teleportation, and blend carefully on short-gap reacquisition.
+   - Measure stationary jitter, motion lag, dropped frames, reacquisition time and CPU use on recordings and live Kinect.
 
-- The output contains one head track and two separately identified hand tracks, each with calibrated XYZ, timestamp, confidence, and tracking state.
-- A raised hand remains detectable above the head; moving the hand across the image does not cause it to disappear because of a fixed vertical ROI.
-- Left/right IDs do not swap when the hands cross in front of the body. Ambiguous identity is reported as uncertain instead of guessed.
-- Short occlusions do not cause large position jumps; confidence decays and stale tracks expire after a bounded timeout.
-- Tests cover synthetic depth frames, recorded Kinect sequences, and live-device sessions. Report measured accuracy/jitter/latency; never substitute synthetic metrics for real-camera validation.
+### Acceptance criteria
+
+- One head and two semantic hand tracks with calibrated XYZ, timestamp, confidence and explicit tracking state.
+- Raised hands remain in the detector's search space, even when detached from the torso in Depth.
+- Anatomical IDs remain stable through ordinary crossings; ambiguous overlap is reported, not guessed.
+- Short occlusions do not cause large jumps; stale tracks expire after a bounded time.
+- Quality claims use real Kinect recordings and live-device sessions. Synthetic CTest fixtures are regression tests only.
 - Head orientation is evaluated separately from head position.
-- BodySolver, full-body reconstruction, and IK stay downstream and are not the focus until head + both hands pass these criteria.
+- Body reconstruction and IK remain postponed until all five items above pass on real recordings.
 
-### After head + hands are stable
+## Hybrid refiners — only after the geometric baseline
 
-1. [ ] Evaluate optional ONNX models (including A2J for cropped hand ROIs) against the measured geometric baseline; add a model only when real-data tests show a repeatable quality or latency benefit.
-2. [ ] Connect the validated head + hands output to the existing VR/UDP contract.
-3. [ ] Only then revisit downstream body reconstruction and IK; keep estimated joints clearly distinguished from directly tracked anchors.
+1. Head orientation model
+   - Collect/prepare real labelled Kinect Depth head-pose data.
+   - Train a compact depth-only model for yaw/pitch/roll or quaternion.
+   - Export ONNX and run through optional ONNX Runtime in C++.
+   - Validate by subject/session split; do not treat synthetic-only metrics as real accuracy.
+   - Keep geometric position and model orientation as separate sources with separate confidence.
 
-The current native viewer is a capture/debugging tool, not a finished head/hand tracker. Performance and accuracy claims require benchmarks on real frames and the target CPU / GTX 1650 Mobile system.
+2. A2J hand model
+   - First detect and crop a hand ROI geometrically.
+   - Convert crop/depth normalization to A2J's expected input.
+   - Run inference through ONNX Runtime if export/operator support is viable.
+   - Compare 3D joint error and latency against the geometric palm/hand baseline.
+   - Keep A2J optional and do not let it assign anatomical left/right IDs.
+
+3. Gesture recognition
+   - Implement deterministic geometric features first.
+   - Add an optional small classifier only for gestures that cannot be separated reliably by rules.
+
+## After head + hands are reliable
+
+- [ ] Connect validated head and hand outputs to a stable C++ output contract and VR/UDP bridge.
+- [ ] Reconstruct shoulders, elbows, torso, pelvis and legs mathematically; clearly mark estimated joints.
+- [ ] Add arm IK only after the tracked anchors pass acceptance criteria.
+- [ ] Add Windows capture adapter as a separate backend after Linux stability.

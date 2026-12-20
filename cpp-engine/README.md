@@ -1,128 +1,86 @@
-# Driver4VR native C++ engine
+# Driver4VR native C++20 engine
 
-The native runtime is written in C++20. The existing Python application remains available for model training, experiments, and comparison; it is not removed or replaced.
+This directory contains the only maintained Driver4VR runtime. The previous Python application, tests, training scripts and model artifacts are archived in ../legacy/; none are required to build or run this engine.
 
-## Current native milestones
+## Implemented C++ baseline
 
-- Dependency-free C++20 depth-frame core.
-- 16-bit metric depth frames (zero means no depth return).
-- Offline PGM loading: P2 ASCII and P5 binary, 8/16-bit.
+- Metric 16-bit DepthFrame and PGM P2/P5 loading.
 - 8-connected depth components with a local depth-edge guard.
-- Approximate pinhole back-projection to metres.
-- CTest unit test and JSON diagnostic executable.
-- Live Kinect v1 depth capture through the repository's existing vendored libfreenect source.
-- OpenCV depth viewer with a colour-mapped 640x480 millimetre stream, callback-measured capture FPS, render-preparation time, and callback-to-display frame age.
-- Saving individual raw 16-bit depth frames as PGM for repeatable offline analysis.
-- Deterministic lexicographical playback of PGM depth-frame directories, including EOF/rewind/loop handling and consistent-dimension validation.
-- Per-recording camera intrinsics saved from the connected Kinect's libfreenect factory calibration and loaded by the sequence inspector.
-- Offline sequence inspector that runs the current depth-component extractor on every recorded frame and loads per-recording Kinect intrinsics.
-- Common tracked-point/head output records with semantic IDs, confidence, monotonic timestamps, and observed/predicted/lost states.
-- Timestamp-aware One Euro position filtering, confidence-decayed short-term prediction, expiry, and gross-outlier rejection.
-- Body-relative geometric head proposal, full-height unordered hand candidates, calibrated 3D coordinates, and a calibrated left/right hand association stage.
-- A single `DepthTrackingPipeline` combining detection, head filtering, hand identity tracking, and observed/predicted/lost state output.
+- Live Kinect v1 DEPTH_MM capture through the existing vendored libfreenect source.
+- OpenCV depth viewer with callback-measured capture FPS and render/frame-age diagnostics.
+- Snapshot and continuous Depth recording with per-frame metadata.
+- Kinect factory intrinsics saved per recording and deterministic sequence playback.
+- Geometry-based head proposal and unordered hand candidates, including nearby detached arm components.
+- Camera-space XYZ in metres from median local depth and calibration intrinsics.
+- Explicit anatomical hand calibration, 3D temporal association and ambiguity handling.
+- TrackedPoint / TrackedHead contracts and timestamp-aware One Euro filtering.
+- Bounded prediction, confidence decay, outlier rejection and short-gap reacquisition.
+- Integrated DepthTrackingPipeline used by the live viewer and offline inspector.
 
-The viewer is a capture/debugging tool, not a head/hand tracker. It does not infer anatomical left/right, head orientation, gestures, or body pose. Those stages will be implemented and validated separately against real Kinect recordings.
+These are implementation baselines, not a claim of production tracking accuracy. Real Kinect recordings are still required to validate the detector, calibration, hand crossings, occlusions, jitter and latency.
+
+## Hybrid architecture
+
+The runtime is geometry-first and CPU-first. C++/Depth geometry discovers the person/head/hand candidates and computes positions. The temporal layer maintains tracks and anatomical hand identity.
+
+Optional model stages are planned through ONNX Runtime:
+
+- Compact depth-only CNN for head yaw/pitch/roll on a cropped head ROI.
+- A2J for 3D hand/finger joints on cropped hand ROIs after geometric hand discovery.
+- Lightweight gesture classifier only if geometric gesture features are insufficient.
+
+Neural inference is never required for the geometry-only mode. CUDA is optional and should be enabled only when the actual model/ROI benchmark shows a repeatable speed or quality benefit. PCL/Open3D remain research tools, not core dependencies.
 
 ## Linux / CachyOS dependencies
 
-Install the native build dependencies:
+    sudo pacman -S --needed clang lld cmake ninja pkgconf libusb opencv
 
-    sudo pacman -S --needed clang lld cmake pkgconf libusb opencv
-
-The project compiles the already-vendored source under `third_party/libfreenect`; a separate system libfreenect package is not required.
-
-Install the upstream Kinect v1 udev rules so the current user can access the USB camera:
+Install Kinect udev permissions:
 
     sudo install -Dm644 third_party/libfreenect/platform/linux/udev/51-kinect.rules /etc/udev/rules.d/51-kinect.rules
     sudo udevadm control --reload-rules
     sudo udevadm trigger
 
-Unplug and reconnect the Kinect after installing the rules. The Kinect should use its external power adapter and a USB 2.0 port where available. Close other applications that might already own the camera interface.
+Unplug and reconnect Kinect after installing the rule. Close other Kinect programs before running the viewer.
 
-## Configure and build with Clang
+## Build with Clang
 
-Use a fresh build directory when changing compilers or enabling C in a project that was previously configured as C++-only:
+Run from the repository root:
 
-    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-engine-clang-viewer -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld"
-    cmake --build build/cpp-engine-clang-viewer -j$(nproc)
-    ctest --test-dir build/cpp-engine-clang-viewer --output-on-failure
+    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-engine-clang \
+      -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld"
+    cmake --build build/cpp-engine-clang -j"$(nproc)"
+    ctest --test-dir build/cpp-engine-clang --output-on-failure
 
-The live viewer executable is:
+## Live viewer
 
-    ./build/cpp-engine-clang-viewer/driver4vr_kinect_viewer
+    ./build/cpp-engine-clang/driver4vr_kinect_viewer
 
-Optional arguments:
+- R: start/stop continuous recording.
+- S: save a single PGM frame.
+- C: begin hand identity calibration.
+- 1 or 2: identify which numbered candidate is anatomical LEFT.
+- Q / Esc: quit.
 
-    ./build/cpp-engine-clang-viewer/driver4vr_kinect_viewer --device-index 0 --min-mm 500 --max-mm 4500
+A recording contains 16-bit PGM depth frames, camera_intrinsics.txt, and recording.csv with sensor and monotonic timestamps.
 
-Press **S** to save the current depth frame. Files are written under `recordings/kinect-<session-id>/` as 16-bit binary PGM images in millimetres. They can be inspected with:
+## Offline sequence inspection
 
-    ./build/cpp-engine-clang-viewer/driver4vr_depth_inspect recordings/kinect-<session-id>/depth_000001.pgm
+    ./build/cpp-engine-clang/driver4vr_depth_sequence_inspect recordings/kinect-<session-id>
 
-Press **Q** or **Esc** to close the viewer. Invalid depth pixels are shown as black. The displayed Capture FPS is counted in the libfreenect depth callback, not inferred from GUI refreshes. Render time is host-side colourisation/render preparation time, and frame age is the time elapsed since the callback delivered that frame. These measurements do not represent calibrated sensor-to-display latency.
-
-## Live head/hand viewer controls
-
-The live viewer now runs the geometric head/hand pipeline and draws the head plus hand candidates/tracks on the depth-colour image.
-
-- Press \`C\` to begin hand identity calibration.
-- The two unordered candidates are labelled \`H1\` and \`H2\`.
-- Press \`1\` when \`H1\` is your anatomical LEFT hand, or \`2\` when \`H2\` is your anatomical LEFT hand. The other candidate becomes RIGHT.
-- After calibration, the overlay shows \`LEFT\` and \`RIGHT\`. A question mark indicates a predicted rather than directly observed position.
-- If the tracks become ambiguous after a longer disappearance, do not trust a guessed identity; calibrate again with \`C\`.
-
-## Recorded depth sequence playback
-
-The sequence reader consumes every `.pgm` file in a directory in lexicographical filename order. The Kinect viewer already writes zero-padded names such as `depth_000001.pgm`, preserving capture order. It also writes `camera_intrinsics.txt`, derived from libfreenect's device-specific factory camera-to-world calibration. The sequence inspector loads this file automatically. Every frame must have the same dimensions; a mismatch is reported instead of being silently accepted. If calibration metadata is absent, the inspector warns and falls back to provisional intrinsics.
-
-Inspect all frames without connecting the Kinect:
-
-    ./build/cpp-engine-clang-viewer/driver4vr_depth_sequence_inspect recordings/kinect-<session-id>
-
-Repeat the sequence until stopped (Ctrl+C):
-
-    ./build/cpp-engine-clang-viewer/driver4vr_depth_sequence_inspect recordings/kinect-<session-id> --loop
-
-The tool prints one line per frame with its filename, dimensions, connected-component count, and largest component's XYZ position. When recorded calibration metadata is present, the projection uses the saved Kinect intrinsics. This is a deterministic offline diagnostic, not yet a real-time GUI player or a head/hand detector.
-
-## C++ core without the live viewer
-
-On platforms without the live Linux viewer dependencies, the dependency-free core can still be built:
-
-    cmake -S cpp-engine -B build/cpp-engine-core -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF -DCMAKE_BUILD_TYPE=Release
-    cmake --build build/cpp-engine-core -j
-    ctest --test-dir build/cpp-engine-core --output-on-failure
-
-## Head and hand tracking pipeline (geometry baseline)
-
-\`DepthAnchorDetector\` builds a mask from the largest valid connected depth component. The head proposal is estimated from the upper central cap relative to that person's silhouette. Hand proposals are drawn from separated silhouette-boundary extremities across the full usable height, including the area above the head. The hand candidates are intentionally **unordered**; no left/right label is assigned from screen halves.
-
-Each candidate uses the median depth of its local support pixels and the calibration intrinsics to calculate camera-space XYZ in metres (+X right, +Y down, +Z forward). The live viewer saves factory intrinsics from libfreenect into every recording folder.
-
-\`HandIdentityTracker\` requires an explicit calibration call with known anatomical left and right hand positions. It associates unordered candidates with 3D constant-velocity predictions. If the assignment is ambiguous, it reports that state and withholds a speculative swap. After both tracks expire, explicit recalibration is required before identities are trusted again.
-
-\`DepthTrackingPipeline\` combines these pieces and returns one head point plus left/right hand points with confidence and \`observed\` / \`predicted\` / \`lost\` states. Head orientation is intentionally absent. This is a geometric baseline and still requires evaluation on the user's actual Kinect recordings; synthetic tests do not establish real-world detection quality.
-
-## Tracking result contract and temporal filter
-
-The shared result type is in \`include/driver4vr/tracking_types.hpp\`. A \`TrackedPoint\` carries a semantic ID (\`head\`, \`left_hand\`, \`right_hand\`), Kinect optical camera-space XYZ in metres (+X right, +Y down, +Z forward), position confidence, monotonic timestamp in nanoseconds, and state (\`observed\`, \`predicted\`, \`lost\`). \`TrackedHead\` keeps optional orientation and orientation confidence separate from head-position confidence; no orientation is claimed unless a valid quaternion and confidence are supplied.
-
-\`TemporalPointTracker\` filters one already-identified semantic track. It uses a timestamp-aware One Euro filter, speed-limited short-term prediction, exponential confidence decay, a bounded prediction horizon, a distance/velocity gate for implausible measurement jumps, and a capped first-step blend when a point is reacquired after a short lost interval. Very long gaps start a fresh track. It does not discover candidates or decide which hand is anatomically left/right. Create one tracker per semantic ID after identity has been established by a separate association stage.
-
-## Performance notes
-
-- The depth callback reuses its frame buffer after the first frame instead of assigning a fresh vector on every capture.
-- Capture FPS is measured at callback arrival, independently of the OpenCV window refresh rate.
-- Keep the capture callback short; image conversion, drawing, and disk writes stay outside it.
+Add --loop to repeat. The inspector reports the head proposal and unordered hand candidates with confidence and XYZ for every recorded frame.
 
 ## Architecture rules
 
-- Capture, preprocessing, detection, temporal tracking, and output remain separate layers.
-- No mandatory neural runtime or CUDA dependency in the geometry core.
-- Anatomical left/right identity must come from calibration and temporal association, never image halves.
-- Head orientation stays unavailable until a validated estimator supplies it.
-- Python/PyTorch remains the training environment; ONNX Runtime may later be added as an optional inference backend.
+- Capture, preprocessing, detection, association, temporal filtering and output stay separate.
+- No mandatory Python, CUDA or neural-runtime dependency.
+- Geometry owns full-frame candidate discovery; neural models refine cropped ROIs only.
+- Anatomical left/right identity comes from explicit calibration and 3D temporal association, never image halves.
+- Head orientation confidence remains separate from head position confidence.
+- Body reconstruction and IK remain downstream of validated head + hand tracking.
 
 ## Third-party code
 
-The live capture adapter builds the repository's existing OpenKinect libfreenect source (dual-licensed Apache-2.0 or GPL-2.0). Its original licence and contributor notices are preserved under `third_party/libfreenect/`.
+The live capture adapter builds the repository's existing OpenKinect libfreenect source. Its upstream notices and licences remain in third_party/libfreenect/.
