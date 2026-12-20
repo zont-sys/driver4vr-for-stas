@@ -41,8 +41,12 @@ int main(int argc, char** argv) {
             std::cout << std::fixed << std::setprecision(3)
                       << "frame=" << frame_index
                       << " file=" << sequence.current_path().filename().string()
-                      << " size=" << frame->width << "x" << frame->height
-                      << " body=" << (anchors.body_found ? "yes" : "no")
+                      << " size=" << frame->width << "x" << frame->height;
+            if (sequence.current_metadata()) {
+                std::cout << " arrival_ns=" << sequence.current_metadata()->arrival_monotonic_ns
+                          << " sensor_ms=" << sequence.current_metadata()->sensor_timestamp_ms;
+            }
+            std::cout << " body=" << (anchors.body_found ? "yes" : "no")
                       << " body_area=" << anchors.body_area;
 
             if (anchors.head) {
