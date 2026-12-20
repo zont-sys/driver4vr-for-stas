@@ -104,6 +104,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m py_compile tools/validate_landmark_annotations.py
           while IFS= read -r -d '' annotation; do
             python3 tools/validate_landmark_annotations.py "$annotation"
           done < <(find recordings -type f -name landmarks.csv -print0)
