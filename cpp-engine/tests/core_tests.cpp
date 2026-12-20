@@ -390,19 +390,29 @@ int main() {
                 "prediction should expire beyond its configured horizon");
         const auto reacquired_hand = hand_tracker.update(
             Point3f{2.0F, 0.0F, 1.5F}, 0.8F, 1'333'000'000ULL);
+        const double reacquisition_step = std::sqrt(
+            std::pow(static_cast<double>(reacquired_hand.position_m.x - lost_hand.position_m.x), 2.0) +
+            std::pow(static_cast<double>(reacquired_hand.position_m.y - lost_hand.position_m.y), 2.0) +
+            std::pow(static_cast<double>(reacquired_hand.position_m.z - lost_hand.position_m.z), 2.0));
         require(reacquired_hand.state == TrackingState::Observed &&
-                std::abs(reacquired_hand.position_m.x - 2.0F) < 1e-6F,
-                "reacquisition after track loss should reset stale velocity and position history");
+                reacquisition_step <= temporal_config.reacquisition_max_step_m + 1e-5,
+                "reacquisition should move toward a new detection with a bounded first step");
+
+        const auto blended_hand = hand_tracker.update(
+            Point3f{2.0F, 0.0F, 1.5F}, 0.8F, 1'366'000'000ULL);
+        require(std::abs(blended_hand.position_m.x - 2.0F) <
+                std::abs(reacquired_hand.position_m.x - 2.0F),
+                "successive observations should blend the reacquired point toward its new position");
 
         const auto rejected_outlier = hand_tracker.update(
-            Point3f{50.0F, 0.0F, 1.5F}, 1.0F, 1'366'000'000ULL);
+            Point3f{50.0F, 0.0F, 1.5F}, 1.0F, 1'399'000'000ULL);
         require(rejected_outlier.state == TrackingState::Predicted &&
                 rejected_outlier.position_confidence < reacquired_hand.position_confidence,
                 "implausible measurement jump should be rejected as a temporary miss");
 
         bool rejected_non_monotonic_time = false;
         try {
-            (void)hand_tracker.miss(1'366'000'000ULL);
+            (void)hand_tracker.miss(1'399'000'000ULL);
         } catch (const std::invalid_argument&) {
             rejected_non_monotonic_time = true;
         }
