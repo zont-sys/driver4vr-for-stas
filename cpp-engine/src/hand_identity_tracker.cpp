@@ -207,7 +207,20 @@ HandTrackingResult HandIdentityTracker::update(
         } else {
             ambiguous = true;
         }
-    } else {
+    } else if (left_active != right_active) {
+        const bool active_is_left = left_active;
+        const Point3f active_prediction = active_is_left ? predicted_left : predicted_right;
+        const double active_gate = active_is_left ? gate_left : gate_right;
+        const double d0 = distance(active_prediction, unordered_candidates[0].position_m);
+        const double d1 = distance(active_prediction, unordered_candidates[1].position_m);
+        if (d0 <= active_gate && d1 <= active_gate &&
+            std::abs(d0 - d1) > config_.ambiguity_margin_m) {
+            assignment[active_is_left ? 0U : 1U] = d0 < d1 ? 0 : 1;
+            ambiguous = true; // the other candidate has no trustworthy track identity
+        } else {
+            ambiguous = true;
+        }
+    } else if (left_active && right_active) {
         const auto candidate0 = unordered_candidates[0].position_m;
         const auto candidate1 = unordered_candidates[1].position_m;
 
