@@ -111,7 +111,7 @@
    - Reject zero/invalid depth and out-of-range points. Report position confidence separately from any orientation estimate.
    - Test known targets at multiple distances and image locations; do not treat provisional focal lengths as final calibration.
 
-4. [x] **Maintain calibrated anatomical left/right hand IDs through crossings — association baseline implemented.** A calibration pose assigns the semantic IDs; 3D motion prediction associates unordered candidates and flags ambiguous matches instead of guessing. Synthetic crossing tests added. [ ] Validate crossings, overlap, and long occlusion on real Kinect sequences.
+4. [x] **Maintain calibrated anatomical left/right hand IDs through crossings — association baseline implemented.** The live Viewer exposes two numbered candidates and asks the user to explicitly identify the anatomical LEFT hand. 3D motion prediction associates unordered candidates and flags ambiguous matches instead of guessing. Synthetic crossing tests added. [ ] Validate crossings, overlap, and long occlusion on real Kinect sequences.
    - Establish anatomical identity during a short calibration pose, then maintain it with temporal track association using 3D position, velocity, depth, hand/arm context, and track history.
    - Never assign anatomical left/right using image halves, screen X alone, or a per-frame nearest-candidate rule.
    - When hands cross, overlap, or become occluded, preserve track identity using prediction and association gates.
