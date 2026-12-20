@@ -1,4 +1,5 @@
 #include "driver4vr/camera_calibration.hpp"
+#include "driver4vr/depth_anchor_detector.hpp"
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include "driver4vr/pgm_sequence.hpp"
@@ -73,6 +74,61 @@ int main() {
         require(std::abs(first->center_3d_m.z - 1.5F) < 1e-5F, "back-projected Z coordinate");
         require(std::abs(first->center_3d_m.x - (-0.1425F)) < 1e-4F, "back-projected X coordinate");
         require(std::abs(first->center_3d_m.y - (-0.0975F)) < 1e-4F, "back-projected Y coordinate follows Kinect optical +Y-down convention");
+
+        // Synthetic connected human silhouette: head, torso, arms, and legs.
+        DepthFrame person{160, 120, std::vector<std::uint16_t>(160 * 120, 0)};
+        const auto fill_rect = [&person](int x0, int y0, int x1, int y1, std::uint16_t depth) {
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    person.depth_mm[static_cast<std::size_t>(y) * person.width +
+                                    static_cast<std::size_t>(x)] = depth;
+                }
+            }
+        };
+        fill_rect(72, 12, 88, 30, 1800);
+        fill_rect(68, 28, 92, 82, 1800);
+        fill_rect(26, 40, 72, 47, 1800);
+        fill_rect(88, 40, 134, 47, 1800);
+        fill_rect(70, 80, 78, 115, 1800);
+        fill_rect(82, 80, 90, 115, 1800);
+
+        DepthAnchorConfig anchor_config;
+        anchor_config.segmentation.min_area = 20;
+        anchor_config.min_body_area = 500;
+        anchor_config.min_head_pixels = 20;
+        anchor_config.min_hand_pixels = 8;
+        DepthAnchorDetector anchor_detector(anchor_config);
+        const CameraIntrinsics person_intrinsics{120.0F, 120.0F, 80.0F, 60.0F};
+        const auto anchors = anchor_detector.detect(person, person_intrinsics);
+        require(anchors.body_found, "connected human silhouette should be found");
+        require(anchors.head.has_value(), "head should be proposed from the body-relative top cap");
+        require(anchors.head->center_y_px < 40.0F, "head proposal should be in the upper silhouette");
+        require(anchors.hands.size() == 2, "two spatially distinct hand proposals should be returned");
+        require(std::abs(anchors.hands[0].center_x_px - anchors.hands[1].center_x_px) > 50.0F,
+                "hand proposals should remain unordered but spatially distinct");
+
+        // Both hands are above the head. The full upper silhouette remains searchable.
+        DepthFrame raised_person{160, 120, std::vector<std::uint16_t>(160 * 120, 0)};
+        const auto fill_raised = [&raised_person](int x0, int y0, int x1, int y1) {
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    raised_person.depth_mm[static_cast<std::size_t>(y) * raised_person.width +
+                                           static_cast<std::size_t>(x)] = 1800;
+                }
+            }
+        };
+        fill_raised(72, 20, 88, 38);
+        fill_raised(68, 37, 92, 82);
+        fill_raised(58, 2, 65, 50);
+        fill_raised(95, 2, 102, 50);
+        fill_raised(70, 80, 78, 115);
+        fill_raised(82, 80, 90, 115);
+        const auto raised_anchors = anchor_detector.detect(raised_person, person_intrinsics);
+        require(raised_anchors.head.has_value(), "head should remain detectable with both arms raised");
+        require(raised_anchors.hands.size() == 2, "raised arms should produce two hand proposals");
+        require(raised_anchors.hands[0].center_y_px < raised_anchors.head->center_y_px + 5.0F ||
+                raised_anchors.hands[1].center_y_px < raised_anchors.head->center_y_px + 5.0F,
+                "raised-hand proposals must not be restricted to below-head image rows");
 
         SegmentationConfig area_filter;
         area_filter.min_area = 37;
