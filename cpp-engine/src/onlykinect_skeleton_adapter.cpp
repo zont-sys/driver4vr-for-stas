@@ -210,6 +210,7 @@ struct OnlyKinectSkeletonAdapter::Impl {
             return joints[static_cast<std::size_t>(joint)];
         };
 
+        output.head = convert_joint(get(UpstreamJoint::Head), TrackId::Head, timestamp_ns);
         output.spine_base = convert_joint(get(UpstreamJoint::SpineBase), TrackId::SpineBase, timestamp_ns);
         output.spine_mid = convert_joint(get(UpstreamJoint::SpineMid), TrackId::SpineMid, timestamp_ns);
         output.spine_shoulder = convert_joint(get(UpstreamJoint::SpineShoulder), TrackId::SpineShoulder, timestamp_ns);
