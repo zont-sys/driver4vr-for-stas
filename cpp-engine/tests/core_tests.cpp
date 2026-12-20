@@ -2,6 +2,8 @@
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
 #include "driver4vr/pgm_sequence.hpp"
+#include "driver4vr/temporal_filter.hpp"
+#include "driver4vr/tracking_types.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -185,6 +187,76 @@ int main() {
             rejected_empty_sequence = true;
         }
         require(rejected_empty_sequence, "empty sequence directories should be rejected");
+
+        // Common tracking contract validation.
+        TrackedPoint observed_head{
+            TrackId::Head, Point3f{0.0F, 1.6F, 2.0F}, 0.95F, 1'000'000'000ULL,
+            TrackingState::Observed
+        };
+        require(valid_tracked_point(observed_head), "valid observed point should pass validation");
+        TrackedHead head_record{observed_head, std::nullopt, 0.0F};
+        require(valid_tracked_head(head_record), "head position without orientation should be valid");
+        head_record.orientation = Quaternionf{0.0F, 0.0F, 0.0F, 0.0F};
+        head_record.orientation_confidence = 0.8F;
+        require(!valid_tracked_head(head_record), "zero-length orientation quaternion should be rejected");
+        head_record.orientation.reset();
+        head_record.orientation_confidence = 0.0F;
+        head_record.position.id = TrackId::LeftHand;
+        require(!valid_tracked_head(head_record), "head record must carry the Head semantic ID");
+
+        // One Euro filtering, short-gap prediction, expiration, and reacquisition.
+        TemporalFilterConfig temporal_config;
+        temporal_config.min_cutoff_hz = 1.0;
+        temporal_config.beta = 0.02;
+        temporal_config.max_prediction_ns = 200'000'000ULL;
+        TemporalPointTracker hand_tracker(TrackId::LeftHand, temporal_config);
+        const auto first_hand = hand_tracker.update(Point3f{0.0F, 0.0F, 1.5F}, 1.0F, 1'000'000'000ULL);
+        require(first_hand.state == TrackingState::Observed &&
+                first_hand.id == TrackId::LeftHand && valid_tracked_point(first_hand),
+                "first hand observation should initialize its semantic track");
+        const auto second_hand = hand_tracker.update(Point3f{0.10F, 0.0F, 1.5F}, 0.9F, 1'033'000'000ULL);
+        require(second_hand.state == TrackingState::Observed &&
+                second_hand.position_m.x > 0.0F && second_hand.position_m.x < 0.10F,
+                "One Euro filter should smooth a moving position");
+        const auto predicted_hand = hand_tracker.miss(1'066'000'000ULL);
+        require(predicted_hand.state == TrackingState::Predicted &&
+                predicted_hand.position_confidence > 0.0F &&
+                predicted_hand.position_confidence < second_hand.position_confidence &&
+                valid_tracked_point(predicted_hand),
+                "brief missing detection should produce a lower-confidence prediction");
+        const auto lost_hand = hand_tracker.miss(1'300'000'001ULL);
+        require(lost_hand.state == TrackingState::Lost && lost_hand.position_confidence == 0.0F &&
+                valid_tracked_point(lost_hand),
+                "prediction should expire beyond its configured horizon");
+        const auto reacquired_hand = hand_tracker.update(
+            Point3f{2.0F, 0.0F, 1.5F}, 0.8F, 1'333'000'000ULL);
+        require(reacquired_hand.state == TrackingState::Observed &&
+                std::abs(reacquired_hand.position_m.x - 2.0F) < 1e-6F,
+                "reacquisition after track loss should reset stale velocity and position history");
+
+        const auto rejected_outlier = hand_tracker.update(
+            Point3f{50.0F, 0.0F, 1.5F}, 1.0F, 1'366'000'000ULL);
+        require(rejected_outlier.state == TrackingState::Predicted &&
+                rejected_outlier.position_confidence < reacquired_hand.position_confidence,
+                "implausible measurement jump should be rejected as a temporary miss");
+
+        bool rejected_non_monotonic_time = false;
+        try {
+            (void)hand_tracker.miss(1'366'000'000ULL);
+        } catch (const std::invalid_argument&) {
+            rejected_non_monotonic_time = true;
+        }
+        require(rejected_non_monotonic_time, "duplicate timestamps should be rejected");
+
+        bool rejected_bad_filter_config = false;
+        try {
+            TemporalFilterConfig invalid_config;
+            invalid_config.max_speed_mps = 0.0;
+            TemporalPointTracker invalid_tracker(TrackId::Head, invalid_config);
+        } catch (const std::invalid_argument&) {
+            rejected_bad_filter_config = true;
+        }
+        require(rejected_bad_filter_config, "invalid temporal filter configuration should be rejected");
 
         std::filesystem::remove_all(sequence_dir);
 
