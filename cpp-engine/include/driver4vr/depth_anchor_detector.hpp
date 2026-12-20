@@ -3,6 +3,7 @@
 #include "driver4vr/depth_frame.hpp"
 #include "driver4vr/depth_processing.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -70,6 +71,12 @@ public:
 private:
     DepthAnchorConfig config_;
     DepthSceneModel scene_model_;
+    // Keep the selected torso component stable across adjacent frames. The
+    // hint stores only the bounding box, never a full component pixel list.
+    std::optional<std::array<std::size_t, 4>> previous_body_bounds_;
+    std::size_t previous_frame_width_{};
+    std::size_t previous_frame_height_{};
+    std::size_t body_selection_misses_{};
 };
 
 } // namespace driver4vr
