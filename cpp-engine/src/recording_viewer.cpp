@@ -31,6 +31,7 @@ struct Options {
     std::uint16_t min_depth_mm{500};
     std::uint16_t max_depth_mm{4500};
     double fps{30.0};
+    bool export_report_only{false};
 };
 
 struct ReportStats {
@@ -541,8 +542,19 @@ Options parse_options(int argc, char** argv) {
     }
 
     Options options;
-    options.recording_directory = argv[1];
-    for (int i = 2; i < argc; ++i) {
+    int first_option = 2;
+    if (std::string(argv[1]) == "--export-report-only") {
+        if (argc < 3) {
+            throw std::invalid_argument(
+                "Usage: driver4vr_recording_viewer --export-report-only <recording-directory> [--report-dir PATH]");
+        }
+        options.export_report_only = true;
+        options.recording_directory = argv[2];
+        first_option = 3;
+    } else {
+        options.recording_directory = argv[1];
+    }
+    for (int i = first_option; i < argc; ++i) {
         const std::string argument(argv[i]);
         if (i + 1 >= argc) {
             throw std::invalid_argument("Missing value after " + argument);
@@ -579,7 +591,20 @@ Options parse_options(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     try {
-        RecordingViewer viewer(parse_options(argc, argv));
+        const auto options = parse_options(argc, argv);
+        if (options.export_report_only) {
+            driver4vr::PgmSequenceSource sequence(options.recording_directory);
+            const auto calibration = sequence.directory() / "camera_intrinsics.txt";
+            if (!std::filesystem::exists(calibration)) {
+                throw std::runtime_error(
+                    "Recording has no camera_intrinsics.txt. Report export requires saved Kinect calibration.");
+            }
+            const auto intrinsics = driver4vr::load_camera_intrinsics(calibration);
+            (void)export_full_report(
+                sequence.directory(), options.report_directory, intrinsics);
+            return 0;
+        }
+        RecordingViewer viewer(options);
         return viewer.run();
     } catch (const std::exception& error) {
         std::cerr << "Recording viewer error: " << error.what() << '\n';
