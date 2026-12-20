@@ -1,4 +1,5 @@
 #include "driver4vr/depth_processing.hpp"
+#include "driver4vr/camera_calibration.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -7,8 +8,8 @@ namespace driver4vr {
 std::vector<Component2D> find_depth_components(
     const DepthFrame& frame, const CameraIntrinsics& intrinsics, const SegmentationConfig& config) {
     if (!frame.valid()) throw std::invalid_argument("DepthFrame dimensions/storage mismatch");
-    if (!(intrinsics.fx > 0.0F) || !(intrinsics.fy > 0.0F))
-        throw std::invalid_argument("Camera focal lengths must be positive");
+    if (!valid_camera_intrinsics(intrinsics))
+        throw std::invalid_argument("Camera intrinsics are invalid for a 640x480 Kinect depth image");
     if (config.min_depth_mm == 0 || config.max_depth_mm <= config.min_depth_mm ||
         config.min_area == 0 || config.max_area < config.min_area)
         throw std::invalid_argument("Invalid segmentation configuration");
@@ -61,7 +62,7 @@ std::vector<Component2D> find_depth_components(
             const float cx=static_cast<float>(sum_x/static_cast<double>(area));
             const float cy=static_cast<float>(sum_y/static_cast<double>(area));
             result.push_back(Component2D{area,min_x,min_y,max_x,max_y,cx,cy,static_cast<float>(*middle),
-                Point3f{(cx-intrinsics.cx)*z/intrinsics.fx,(intrinsics.cy-cy)*z/intrinsics.fy,z}});
+                Point3f{(cx-intrinsics.cx)*z/intrinsics.fx,(cy-intrinsics.cy)*z/intrinsics.fy,z}});
         }
     }
     std::sort(result.begin(),result.end(),[](const auto& a,const auto& b){ return a.area>b.area; });
