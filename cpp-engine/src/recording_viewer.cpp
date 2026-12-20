@@ -441,7 +441,6 @@ public:
                     annotation_mode_ = true;
                     playing_ = false;
                     annotate_head_ = true;
-                    (void)ensure_current_head_pose();
                     status_message_ = "HEAD POSE: Y=yaw P=pitch R=roll [ ]=-/+5deg C=clear";
                 } else {
                     status_message_ = "Head pose annotation disabled";
