@@ -15,7 +15,7 @@ from kinect_vr.rotation import (
     rotation_6d_to_matrix,
 )
 from kinect_vr.tracking.depth_pose import DepthPoseDetector, KinectDepthIntrinsics
-from kinect_vr.tracking.detectors import create_detector
+from kinect_vr.tracking.detectors import HybridDepthPoseDetector, create_detector
 from kinect_vr.tracking.neural import (
     NeuralDepthPoseDetector,
     default_model_path,
@@ -185,7 +185,12 @@ class NeuralRuntimeTests(unittest.TestCase):
         self.assertEqual(geometric.name, "geometric")
         if MODEL_PATH.is_file():
             auto = create_detector("auto", backend="cpu")
-            self.assertIsInstance(auto, NeuralDepthPoseDetector)
+            self.assertIsInstance(auto, HybridDepthPoseDetector)
+            self.assertEqual(auto.name, "hybrid")
+            self.assertIsInstance(auto.neural, NeuralDepthPoseDetector)
+            self.assertIsInstance(auto.geometric, DepthPoseDetector)
+            hybrid = create_detector("hybrid", backend="cpu")
+            self.assertIsInstance(hybrid, HybridDepthPoseDetector)
         fallback = create_detector("auto", backend="cpu", model_path="/nonexistent/model.npz")
         self.assertIsInstance(fallback, DepthPoseDetector)
         with self.assertRaises(FileNotFoundError):
