@@ -270,6 +270,8 @@ int main() {
                 "3D floor/wall removal should leave a human-sized foreground cluster");
         require(scene_anchors.head.has_value(),
                 "3D scene segmentation should retain the head with both arms raised");
+        require(scene_anchors.head_profile_used,
+                "3D head detection should use the vertical width profile when floor geometry is valid");
         require(scene_anchors.body_area > 5000,
                 "the selected 3D person cluster should contain more than a small background fragment");
 
