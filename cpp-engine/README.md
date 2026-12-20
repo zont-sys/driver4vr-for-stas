@@ -162,6 +162,14 @@ Each hand uses a 21-point layout: wrist (0), then thumb (1–4), index (5–8), 
 
 The CSV is a manually curated dataset, not detector output. Label only frames you have inspected; the selected side is the anatomical side you chose, not whichever side appears on the screen. Existing labels are loaded when the recording opens, and editing one point does not erase labels from other frames.
 
+Validate annotations before training:
+
+```sh
+python3 tools/validate_landmark_annotations.py recordings/kinect-1797746161537
+```
+
+Use `--require-complete-hands` when at least one frame has all 21 points for both hands.
+
 The overlay displays the selected person's 2D bounding box, the filtered head position, unordered H1/H2 hand proposals, person-presence status, floor/scene geometry, physical component dimensions and head-profile/fallback stage. H1/H2 are detector candidate order, not anatomical LEFT/RIGHT identities.
 
 ## Full report export
