@@ -78,9 +78,11 @@ DepthTrackingFrame DepthTrackingPipeline::process(
     result.onlykinect_estimator_ms = onlykinect_timing.estimator_ms;
     result.onlykinect_total_ms = onlykinect_timing.total_ms;
 
-    if (result.upper_body.valid &&
-        result.upper_body.head.point.state != TrackingState::Lost) {
-        result.head.position = result.upper_body.head.point;
+    if (result.upper_body.valid) {
+        // Keep a current depth observation ahead of an inferred/predicted
+        // skeleton head, and preserve the geometric fallback across skeleton gaps.
+        result.head.position = prefer_tracked_point(
+            result.head.position, result.upper_body.head.point);
     }
 
     // OnlyKinect performs body-facing estimation, limb-side continuity and
