@@ -56,7 +56,7 @@ public:
         cv::resizeWindow(window_name_, 960, 720);
 
         std::cout << "Live Kinect depth viewer started.\n"
-                  << "Controls: Q / Esc = quit, S = save current frame, C = calibrate hand IDs.\n"
+                  << "Controls: Q/Esc = quit, S = snapshot, R = start/stop recording, C = calibrate hand IDs.\n"
                   << "During calibration, press 1 if H1 is your anatomical LEFT hand, or 2 if H2 is LEFT.\n"
                   << "Depth range: " << options_.min_depth_mm << "-"
                   << options_.max_depth_mm << " mm\n";
@@ -82,7 +82,11 @@ public:
             if (key == 27 || key == 'q' || key == 'Q') {
                 running = false;
             } else if (key == 's' || key == 'S') {
-                save_snapshot();
+                save_depth_frame(true);
+            } else if (key == 'r' || key == 'R') {
+                recording_active_ = !recording_active_;
+                std::cout << (recording_active_ ? "Depth recording started.\n"
+                                               : "Depth recording stopped.\n");
             } else if (key == 'c' || key == 'C') {
                 hand_calibration_pending_ = true;
                 std::cout << "Hand calibration: identify which numbered candidate is your anatomical LEFT hand.\n";
@@ -215,6 +219,11 @@ private:
             ("kinect-" + std::to_string(epoch_ms));
         std::filesystem::create_directories(session_directory_);
         driver4vr::save_camera_intrinsics(session_directory_ / "camera_intrinsics.txt", intrinsics_);
+        recording_metadata_.open(session_directory_ / "recording.csv", std::ios::trunc);
+        if (!recording_metadata_) {
+            throw std::runtime_error("Could not create recording metadata file.");
+        }
+        recording_metadata_ << "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns\n";
         std::cout << "Kinect intrinsics saved: fx=" << intrinsics_.fx
                   << ", fy=" << intrinsics_.fy << ", cx=" << intrinsics_.cx
                   << ", cy=" << intrinsics_.cy << '\n';
@@ -317,6 +326,11 @@ private:
                     hand_calibrated_ && !tracking_output_.hand_identity_ambiguous
                         ? cv::Scalar(100, 255, 100) : cv::Scalar(255, 255, 255),
                     1, cv::LINE_AA);
+        if (recording_active_) {
+            cv::putText(image, "RECORDING", cv::Point(12, 124),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.5,
+                        cv::Scalar(0, 0, 255), 2, cv::LINE_AA);
+        }
 
         if (hand_calibration_pending_) {
             cv::putText(image, "CALIBRATION: press 1 if H1 is LEFT, or 2 if H2 is LEFT",
@@ -326,6 +340,11 @@ private:
     }
 
     void close() noexcept {
+        recording_active_ = false;
+        if (recording_metadata_.is_open()) {
+            recording_metadata_.flush();
+            recording_metadata_.close();
+        }
         if (device_ != nullptr) {
             if (streaming_) {
                 freenect_stop_depth(device_);
@@ -389,28 +408,33 @@ private:
                     cv::FONT_HERSHEY_SIMPLEX, 0.48, cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
         draw_tracking_overlay(color);
-        cv::putText(color, "Q/Esc: quit   S: save   C: calibrate hands",
+        cv::putText(color, "Q/Esc: quit   S: snapshot   R: recording   C: calibrate hands",
                     cv::Point(12, color.rows - 14), cv::FONT_HERSHEY_SIMPLEX,
                     0.45, cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
+        if (recording_active_) {
+            save_depth_frame(false);
+        }
         cv::imshow(window_name_, color);
     }
 
-    void save_snapshot() {
+    void save_depth_frame(bool announce) {
         if (!has_frame_ || !latest_frame_.valid()) {
-            std::cout << "No depth frame received yet; nothing to save.\n";
+            if (announce) {
+                std::cout << "No depth frame received yet; nothing to save.\n";
+            }
             return;
         }
 
-        std::filesystem::create_directories(session_directory_);
         ++saved_frame_count_;
         std::ostringstream filename;
-        filename << "depth_" << std::setw(6) << std::setfill('0') << saved_frame_count_ << ".pgm";
+        filename << "depth_" << std::setw(6) << std::setfill('0')
+                 << saved_frame_count_ << ".pgm";
         const auto path = session_directory_ / filename.str();
 
         std::ofstream output(path, std::ios::binary);
         if (!output) {
-            throw std::runtime_error("Could not create depth snapshot: " + path.string());
+            throw std::runtime_error("Could not create depth frame: " + path.string());
         }
 
         output << "P5\n" << latest_frame_.width << ' ' << latest_frame_.height
@@ -421,10 +445,26 @@ private:
             output.put(high);
             output.put(low);
         }
+        output.close();
         if (!output) {
-            throw std::runtime_error("Failed while writing depth snapshot: " + path.string());
+            throw std::runtime_error("Failed while writing depth frame: " + path.string());
         }
-        std::cout << "Saved " << path.string() << '\n';
+
+        if (recording_metadata_) {
+            recording_metadata_ << filename.str() << ',' << frame_index_ << ','
+                                << sensor_timestamp_ms_ << ','
+                                << latest_tracking_timestamp_ns_ << '\n';
+            if (!recording_metadata_) {
+                throw std::runtime_error("Failed while writing recording metadata.");
+            }
+            if (saved_frame_count_ % 30U == 0U) {
+                recording_metadata_.flush();
+            }
+        }
+
+        if (announce) {
+            std::cout << "Saved " << path.string() << '\n';
+        }
     }
 
     ViewerOptions options_;
@@ -434,6 +474,8 @@ private:
     driver4vr::TimestampNs latest_tracking_timestamp_ns_{0};
     bool hand_calibrated_{false};
     bool hand_calibration_pending_{false};
+    bool recording_active_{false};
+    std::ofstream recording_metadata_;
     freenect_context* context_{nullptr};
     freenect_device* device_{nullptr};
     freenect_frame_mode mode_{};
