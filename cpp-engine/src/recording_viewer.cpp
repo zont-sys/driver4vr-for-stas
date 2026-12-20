@@ -392,9 +392,13 @@ public:
     }
 
     int run() {
-        // Keep the displayed image at native resolution so mouse clicks map
-        // exactly to the saved 640x480 depth coordinates.
-        cv::namedWindow(window_name_, cv::WINDOW_AUTOSIZE);
+        // A normal window can be resized/maximized by the desktop window manager.
+        // HighGUI mouse callbacks report image-space coordinates, so annotation
+        // remains aligned with the native depth frame at every window size.
+        cv::namedWindow(
+            window_name_,
+            cv::WINDOW_NORMAL | cv::WINDOW_KEEPRATIO);
+        cv::resizeWindow(window_name_, 960, 720);
         cv::setMouseCallback(window_name_, mouse_callback, this);
 
         std::cout << "Offline Kinect recording viewer\n"
@@ -402,7 +406,7 @@ public:
                   << "Frames: " << sequence_.frame_count() << '\n'
                   << "Landmarks: " << annotation_file_.string() << '\n'
                   << "Controls: SPACE play/pause, N next, R restart, +/- speed, O overlay, "
-                     "A annotate, E export report, Q/Esc quit.\n";
+                     "A annotate, F fullscreen, E export report, Q/Esc quit.\n";
 
         auto next_frame_at = Clock::now() +
             std::chrono::duration_cast<Clock::duration>(frame_interval());
@@ -475,6 +479,16 @@ public:
                 dirty = true;
             } else if (head_pose_mode_ && (key == 'c' || key == 'C')) {
                 clear_current_head_pose();
+                dirty = true;
+            } else if (key == 'f' || key == 'F') {
+                const double fullscreen = cv::getWindowProperty(
+                    window_name_, cv::WND_PROP_FULLSCREEN);
+                const bool is_fullscreen =
+                    fullscreen >= static_cast<double>(cv::WINDOW_FULLSCREEN);
+                cv::setWindowProperty(
+                    window_name_,
+                    cv::WND_PROP_FULLSCREEN,
+                    is_fullscreen ? cv::WINDOW_NORMAL : cv::WINDOW_FULLSCREEN);
                 dirty = true;
             } else if (key == ' ') {
                 playing_ = !playing_;
