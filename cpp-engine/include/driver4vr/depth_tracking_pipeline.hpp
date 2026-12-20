@@ -43,6 +43,7 @@ public:
     void reset() noexcept;
 
 private:
+    DepthAnchorConfig detection_config_;
     DepthAnchorDetector detector_;
     TemporalPointTracker head_filter_;
     HandIdentityTracker hand_tracker_;

@@ -447,6 +447,16 @@ int main() {
         require(!pipeline_frame.hand_identity_ambiguous,
                 "well-separated calibrated hands should not be ambiguous");
 
+        DepthTrackingConfig reset_config;
+        reset_config.detection = anchor_config;
+        reset_config.detection.min_body_area = person.width * person.height + 1U;
+        DepthTrackingPipeline reset_pipeline(reset_config);
+        reset_pipeline.reset();
+        const auto reset_frame = reset_pipeline.process(
+            person, person_intrinsics, 3'066'000'000ULL);
+        require(!reset_frame.body_found,
+                "pipeline reset should preserve custom detector configuration");
+
         // One Euro filtering, short-gap prediction, expiration, and reacquisition.
         TemporalFilterConfig temporal_config;
         temporal_config.min_cutoff_hz = 1.0;

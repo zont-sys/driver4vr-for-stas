@@ -5,7 +5,8 @@
 namespace driver4vr {
 
 DepthTrackingPipeline::DepthTrackingPipeline(DepthTrackingConfig config)
-    : detector_(config.detection),
+    : detection_config_(config.detection),
+      detector_(detection_config_),
       head_filter_(TrackId::Head, config.head_temporal),
       hand_tracker_(config.hand_identity) {}
 
@@ -47,7 +48,7 @@ DepthTrackingFrame DepthTrackingPipeline::process(
 }
 
 void DepthTrackingPipeline::reset() noexcept {
-    detector_ = DepthAnchorDetector{};
+    detector_ = DepthAnchorDetector{detection_config_};
     head_filter_.reset();
     hand_tracker_.reset();
 }
