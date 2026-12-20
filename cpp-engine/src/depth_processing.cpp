@@ -413,7 +413,8 @@ void estimate_scene_planes(
         const auto fit = fit_dominant_plane(
             points, remaining, &model.up_normal,
             320, 45.0F, minimum_wall_support,
-            static_cast<std::uint32_t>(0x91e1U + wall * 7919U));
+            static_cast<std::uint32_t>(0x91e1U) +
+                static_cast<std::uint32_t>(wall) * 7919U);
         if (!fit.valid ||
             !is_plausible_wall(fit.plane, points, remaining, model.up_normal)) {
             break;
