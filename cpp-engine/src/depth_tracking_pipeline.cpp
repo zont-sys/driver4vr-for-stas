@@ -93,8 +93,20 @@ DepthTrackingFrame DepthTrackingPipeline::process(
             result.left_hand, result.upper_body.left_hand.point);
         result.right_hand = prefer_tracked_point(
             result.right_hand, result.upper_body.right_hand.point);
-        result.hand_identity_available = true;
-        result.hand_identity_ambiguous = false;
+
+        // Valid shoulder/elbow chains establish anatomical orientation, but
+        // they do not prove that both hand tracks are currently usable.
+        const bool both_hands_usable =
+            valid_tracked_point(result.left_hand) &&
+            valid_tracked_point(result.right_hand) &&
+            result.left_hand.id == TrackId::LeftHand &&
+            result.right_hand.id == TrackId::RightHand &&
+            result.left_hand.state != TrackingState::Lost &&
+            result.right_hand.state != TrackingState::Lost;
+        if (both_hands_usable) {
+            result.hand_identity_available = true;
+            result.hand_identity_ambiguous = false;
+        }
     }
 
     result.pipeline_total_ms = std::chrono::duration<float, std::milli>(
