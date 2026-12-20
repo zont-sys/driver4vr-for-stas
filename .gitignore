@@ -1,5 +1,17 @@
-
 .venv/
 data/
 __pycache__/
 *.py[cod]
+
+# CMake / native build output
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+build.ninja
+.ninja_deps
+.ninja_log

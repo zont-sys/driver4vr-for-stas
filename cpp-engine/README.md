@@ -1,36 +1,75 @@
-# C++ tracking engine foundation
+# Driver4VR native C++ engine
 
-Native C++20 development path. The Python application remains intact as a reference and experiment environment.
+The native runtime is written in C++20. The existing Python application remains available for model training, experiments, and comparison; it is not removed or replaced.
 
-## Implemented milestone
+## Current native milestones
 
-- Dependency-free C++20 core.
-- 16-bit metric depth frame representation (zero is invalid).
-- Offline PGM depth playback: P2 ASCII and P5 binary, 8/16-bit.
+- Dependency-free C++20 depth-frame core.
+- 16-bit metric depth frames (zero means no depth return).
+- Offline PGM loading: P2 ASCII and P5 binary, 8/16-bit.
 - 8-connected depth components with a local depth-edge guard.
 - Approximate pinhole back-projection to metres.
 - CTest unit test and JSON diagnostic executable.
+- Live Kinect v1 depth capture through the repository's existing vendored libfreenect source.
+- OpenCV depth viewer with a colour-mapped 640x480 millimetre stream, capture FPS, render time, and frame age.
+- Saving individual raw 16-bit depth frames as PGM for repeatable offline analysis.
 
-This is not yet a head/hand tracker. Components are anonymous candidates, not anatomical labels. Live Kinect capture, left/right identity, head orientation and VR output are not implemented in this milestone.
+The viewer is a capture/debugging tool, not a head/hand tracker. It does not infer anatomical left/right, head orientation, gestures, or body pose. Those stages will be implemented and validated separately against real Kinect recordings.
 
-## Build on Linux / CachyOS
+## Linux / CachyOS dependencies
 
-    cmake -S cpp-engine -B build/cpp-engine -DCMAKE_BUILD_TYPE=Release
-    cmake --build build/cpp-engine -j
-    ctest --test-dir build/cpp-engine --output-on-failure
+Install the native build dependencies:
 
-## Inspect a frame
+    sudo pacman -S --needed clang lld cmake pkgconf libusb opencv
 
-Export a Kinect depth frame as 16-bit PGM with pixel values in millimetres:
+The project compiles the already-vendored source under `third_party/libfreenect`; a separate system libfreenect package is not required.
 
-    ./build/cpp-engine/driver4vr_depth_inspect depth-frame.pgm
+Install the upstream Kinect v1 udev rules so the current user can access the USB camera:
 
-Output includes component area, image centre, median depth and approximate 3D centre. Default camera intrinsics are provisional; calibrate them before treating positions as accurate.
+    sudo install -Dm644 third_party/libfreenect/platform/linux/udev/51-kinect.rules /etc/udev/rules.d/51-kinect.rules
+    sudo udevadm control --reload-rules
+    sudo udevadm trigger
+
+Unplug and reconnect the Kinect after installing the rules. The Kinect should use its external power adapter and a USB 2.0 port where available. Close other applications that might already own the camera interface.
+
+## Configure and build with Clang
+
+Use a fresh build directory when changing compilers or enabling C in a project that was previously configured as C++-only:
+
+    CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-engine-clang-viewer -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld"
+    cmake --build build/cpp-engine-clang-viewer -j$(nproc)
+    ctest --test-dir build/cpp-engine-clang-viewer --output-on-failure
+
+The live viewer executable is:
+
+    ./build/cpp-engine-clang-viewer/driver4vr_kinect_viewer
+
+Optional arguments:
+
+    ./build/cpp-engine-clang-viewer/driver4vr_kinect_viewer --device-index 0 --min-mm 500 --max-mm 4500
+
+Press **S** to save the current depth frame. Files are written under `recordings/kinect-<session-id>/` as 16-bit binary PGM images in millimetres. They can be inspected with:
+
+    ./build/cpp-engine-clang-viewer/driver4vr_depth_inspect recordings/kinect-<session-id>/depth_000001.pgm
+
+Press **Q** or **Esc** to close the viewer. Invalid depth pixels are shown as black. The displayed FPS is the measured incoming frame rate; render time is the host-side colourisation/render preparation time, and frame age is the time elapsed since the callback delivered that frame. These measurements do not represent calibrated sensor-to-display latency.
+
+## C++ core without the live viewer
+
+On platforms without the live Linux viewer dependencies, the dependency-free core can still be built:
+
+    cmake -S cpp-engine -B build/cpp-engine-core -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF -DCMAKE_BUILD_TYPE=Release
+    cmake --build build/cpp-engine-core -j
+    ctest --test-dir build/cpp-engine-core --output-on-failure
 
 ## Architecture rules
 
-- Capture, preprocessing, detection, temporal tracking and output are separate layers.
-- No mandatory neural runtime or CUDA dependency in the native core.
+- Capture, preprocessing, detection, temporal tracking, and output remain separate layers.
+- No mandatory neural runtime or CUDA dependency in the geometry core.
 - Anatomical left/right identity must come from calibration and temporal association, never image halves.
 - Head orientation stays unavailable until a validated estimator supplies it.
-- Python/PyTorch remains the training environment; ONNX Runtime may be added as an optional inference backend.
+- Python/PyTorch remains the training environment; ONNX Runtime may later be added as an optional inference backend.
+
+## Third-party code
+
+The live capture adapter builds the repository's existing OpenKinect libfreenect source (dual-licensed Apache-2.0 or GPL-2.0). Its original licence and contributor notices are preserved under `third_party/libfreenect/`.
