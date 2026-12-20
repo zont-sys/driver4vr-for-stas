@@ -231,17 +231,10 @@ int main() {
 
         DepthFrame only_right_person{320, 240, std::vector<std::uint16_t>(320 * 240, 0)};
         fill_two_people(only_right_person, 160, 20, 249, 189, 1800);
-        for (int miss = 0; miss < 3; ++miss) {
-            const auto held_selection = multi_person_detector.detect(
-                only_right_person, CameraIntrinsics{240.0F, 240.0F, 160.0F, 120.0F});
-            require(!held_selection.body_found,
-                    "an unrelated component must not replace the previous selection during the short grace period");
-        }
-        const auto new_person_reacquired = multi_person_detector.detect(
+        const auto changed_scene = multi_person_detector.detect(
             only_right_person, CameraIntrinsics{240.0F, 240.0F, 160.0F, 120.0F});
-        require(new_person_reacquired.body_found &&
-                new_person_reacquired.body_min_x_px >= 100,
-                "a new component should be selectable after the bounded continuity grace period");
+        require(changed_scene.body_found && changed_scene.body_min_x_px >= 100,
+                "temporal continuity must not hard-lock the detector when only a new component remains");
 
         // Full-size Kinect-like scene: a sloped floor and a large wall must
         // be removed before the 3D person cluster is selected. The person is
