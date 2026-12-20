@@ -33,7 +33,12 @@ bool valid_tracked_point(const TrackedPoint& point) noexcept {
         point.id == TrackId::Head || point.id == TrackId::LeftHand ||
         point.id == TrackId::RightHand || point.id == TrackId::Neck ||
         point.id == TrackId::LeftShoulder || point.id == TrackId::RightShoulder ||
-        point.id == TrackId::LeftElbow || point.id == TrackId::RightElbow;
+        point.id == TrackId::LeftElbow || point.id == TrackId::RightElbow ||
+        point.id == TrackId::SpineBase || point.id == TrackId::SpineMid ||
+        point.id == TrackId::SpineShoulder || point.id == TrackId::LeftWrist ||
+        point.id == TrackId::RightWrist || point.id == TrackId::LeftHandTip ||
+        point.id == TrackId::RightHandTip || point.id == TrackId::LeftThumb ||
+        point.id == TrackId::RightThumb;
     const bool valid_state = point.state == TrackingState::Observed ||
                              point.state == TrackingState::Predicted ||
                              point.state == TrackingState::Lost;
@@ -70,6 +75,15 @@ const char* to_string(TrackId id) noexcept {
     case TrackId::RightShoulder: return "right_shoulder";
     case TrackId::LeftElbow: return "left_elbow";
     case TrackId::RightElbow: return "right_elbow";
+    case TrackId::SpineBase: return "spine_base";
+    case TrackId::SpineMid: return "spine_mid";
+    case TrackId::SpineShoulder: return "spine_shoulder";
+    case TrackId::LeftWrist: return "left_wrist";
+    case TrackId::RightWrist: return "right_wrist";
+    case TrackId::LeftHandTip: return "left_hand_tip";
+    case TrackId::RightHandTip: return "right_hand_tip";
+    case TrackId::LeftThumb: return "left_thumb";
+    case TrackId::RightThumb: return "right_thumb";
     }
     return "unknown";
 }
