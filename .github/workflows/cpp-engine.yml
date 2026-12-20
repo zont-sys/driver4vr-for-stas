@@ -1,0 +1,70 @@
+name: C++ engine
+
+on:
+  push:
+    paths:
+      - "cpp-engine/**"
+      - "third_party/libfreenect/**"
+      - ".github/workflows/cpp-engine.yml"
+  pull_request:
+    paths:
+      - "cpp-engine/**"
+      - "third_party/libfreenect/**"
+      - ".github/workflows/cpp-engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: \${{ matrix.compiler }} build and tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            c_compiler: gcc
+            cxx_compiler: g++
+          - compiler: clang
+            c_compiler: clang
+            cxx_compiler: clang++
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            cmake ninja-build pkg-config libusb-1.0-0-dev libopencv-dev \
+            gcc g++ clang lld
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "\${{ matrix.compiler }}" = "clang" ]; then
+            export CC=clang
+            export CXX=clang++
+            LINKER_FLAGS="-fuse-ld=lld"
+          else
+            export CC=gcc
+            export CXX=g++
+            LINKER_FLAGS=""
+          fi
+          cmake -S cpp-engine -B build/cpp-engine \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="\${CC}" \
+            -DCMAKE_CXX_COMPILER="\${CXX}" \
+            -DCMAKE_EXE_LINKER_FLAGS="\${LINKER_FLAGS}" \
+            -DDRIVER4VR_BUILD_TESTS=ON \
+            -DDRIVER4VR_BUILD_KINECT_VIEWER=ON
+
+      - name: Build all C++ targets
+        run: cmake --build build/cpp-engine --parallel 2
+
+      - name: Run unit tests
+        run: ctest --test-dir build/cpp-engine --output-on-failure
