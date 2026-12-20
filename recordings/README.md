@@ -1,21 +1,63 @@
-# Kinect recordings
+# Kinect recordings and person-presence labels
 
-Each recording directory contains the raw 16-bit depth frames, camera intrinsics,
-capture metadata, and a `person_presence.csv` file with manually selected
-positive/negative person-presence examples.
+This directory stores real Kinect v1 Depth sessions used for offline regression and detector validation. A recording folder contains 16-bit PGM frames, camera intrinsics and frame metadata.
 
-The C++ CI job replays every directory containing `recording.csv` and checks:
+## Current recording
 
-- every annotated positive frame contains a detected person;
-- detected 3D width, height, and depth stay inside the frame-specific human-size
-  ranges in `person_presence.csv`;
-- overall person-detection coverage reaches at least 95% of frames.
+`kinect-1797746161537/` contains 732 frames at 640×480, the factory depth-camera intrinsics and `recording.csv`. Its `person_presence.csv` labels three positive example frames:
 
-To annotate another recording, add a `person_presence.csv` beside its
-`recording.csv`. Use one row per labelled frame. For positive labels, provide
-plausible minimum and maximum dimensions in millimetres. Negative labels use
-`false` and may leave the dimension columns empty.
+| Frame | Expected person | Observed selected-component dimensions (W × H × D) |
+| --- | --- | ---: |
+| `depth_000001.pgm` | yes | 479 × 1362 × 211 mm |
+| `depth_000366.pgm` | yes | 524 × 1506 × 442 mm |
+| `depth_000732.pgm` | yes | 633 × 1364 × 256 mm |
 
-Head proposals, two-hand candidate coverage, and 3D head-profile coverage are
-also included in the CI report for diagnostics, but are not part of this
-person-presence pass/fail check.
+The dimension ranges in the CSV are intentionally broad sanity bounds, not precise anthropometric ground truth. These labels verify that an expected person is selected and that its 3D extent is plausible.
+
+## Label format
+
+Place `person_presence.csv` beside `recording.csv`. It must contain these columns:
+
+| Column | Meaning |
+| --- | --- |
+| `filename` | Plain PGM filename, e.g. `depth_000366.pgm` |
+| `expected_person` | `true` if a person is visible; `false` for a labelled negative frame |
+| `min_width_mm`, `max_width_mm` | Allowed selected-component width for positive samples |
+| `min_height_mm`, `max_height_mm` | Allowed selected-component height for positive samples |
+| `min_depth_mm`, `max_depth_mm` | Allowed selected-component depth extent for positive samples |
+
+One row is one manually chosen frame. Positive rows require all six finite, positive dimension bounds, with each minimum smaller than its maximum. Negative rows may leave the bounds empty. Filenames must be unique and refer to existing PGM frames.
+
+Example:
+
+```csv
+filename,expected_person,min_width_mm,max_width_mm,min_height_mm,max_height_mm,min_depth_mm,max_depth_mm
+depth_000366.pgm,true,350,900,1000,1900,100,1000
+depth_000500.pgm,false,,,,,
+```
+
+The example negative row is illustrative: only add it when manual inspection confirms that no person is visible in that frame. Do not label a missed detection as a negative example; that would hide a false negative.
+
+## Automated verification
+
+From the repository root:
+
+```sh
+python3 tools/verify_person_recordings.py \
+  --inspector build/cpp-engine-clang/driver4vr_depth_sequence_inspect \
+  --recordings recordings \
+  --reports build/kinect-recording-reports \
+  --min-body-detection-ratio 0.95
+```
+
+The tool discovers every directory under `recordings/` that contains `recording.csv`, replays the full sequence with the native C++ inspector, and then:
+
+- verifies every labelled positive frame has `body=yes`;
+- verifies every labelled negative frame has `body=no`;
+- checks physical width, height and depth against positive-frame bounds;
+- checks overall person-selection coverage across the entire recording (95% by default);
+- saves the full per-frame sequence output, stderr (when present) and a Markdown summary in the reports directory.
+
+The global coverage threshold does not replace labelled-frame checks. A recording should include positive labels across different body positions and poses. Add confirmed negative labels when available to catch false positives. Do not claim head/hand accuracy from person-presence labels.
+
+The GitHub Actions Clang job runs this validator after CTest and uploads the reports as the `kinect-recording-reports` artifact (7-day retention). GCC also builds and runs the native unit tests; the long real-recording replay is performed once in the Clang job.
