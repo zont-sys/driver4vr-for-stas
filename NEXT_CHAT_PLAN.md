@@ -289,3 +289,10 @@ NYU v2: около 92 ГБ исходного архива, 72 757 train и 8 25
 - Последний HEAD на момент записи: 6931f29e8dddb5b3de973315b3157627cdcaa1164c31e626ab188a1ebd5f3611.
 - CI для 29636cf8 и 6931f29e запущен/ожидает выполнения; проверить GCC, Clang, Python unit tests и archive audit перед следующими изменениями.
 - Оставшийся блокер: в GitHub пока нет recordings/kinect-1797746161537/landmarks.csv; supervised training запускать нельзя до появления проверенных реальных меток.
+
+
+### Уточнение по NYU после проверки официальной страницы (2026-12-21)
+- Официальная страница подтверждает: 72,757 train и 8,252 test; train содержит одного человека, test — двух, причём один test subject совпадает с train subject. Поэтому официальный test split не является полностью subject-disjoint.
+- Не заявлять cross-subject generalization по общей метрике NYU test. Не пытаться угадать принадлежность test frames к субъектам по порядку файлов: сначала найти надёжные метаданные/последовательности; иначе использовать отдельную запись другого человека для независимой проверки.
+- Лицензия на официальной странице — CC BY 4.0; сохранять attribution и citation. Packed depth: верхние 8 бит в G, нижние 8 бит в B.
+- Источник: https://jonathantompson.github.io/NYU_Hand_Pose_Dataset.htm . Подробная оговорка добавлена в training/compact_refiner/PUBLIC_DATASETS.md.
