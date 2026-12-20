@@ -347,9 +347,9 @@ public:
                 annotate_head_ = false;
                 active_hand_side_ = "left";
                 dirty = true;
-            } else if (key == 'r' || key == 'R') {
-                // Restart is handled above; use TAB to change side.
-                restart();
+            } else if (key == 't' || key == 'T') {
+                annotate_head_ = false;
+                active_hand_side_ = "right";
                 dirty = true;
             } else if (key == 9) {
                 annotate_head_ = false;
@@ -524,8 +524,15 @@ private:
             std::stringstream row(line);
             std::vector<std::string> fields;
             std::string field;
-            while (std::getline(row, field, ',')) {
-                fields.push_back(field);
+            std::size_t field_start = 0U;
+            while (true) {
+                const auto comma = line.find(',', field_start);
+                if (comma == std::string::npos) {
+                    fields.push_back(line.substr(field_start));
+                    break;
+                }
+                fields.push_back(line.substr(field_start, comma - field_start));
+                field_start = comma + 1U;
             }
             if (fields.size() != 10U) {
                 throw std::runtime_error("Malformed landmark row at line " +
@@ -543,6 +550,10 @@ private:
                     annotation.visible = true;
                     annotation.x_px = std::stof(fields[4]);
                     annotation.y_px = std::stof(fields[5]);
+                    if (!std::isfinite(annotation.x_px) || !std::isfinite(annotation.y_px) ||
+                        annotation.x_px < 0.0F || annotation.y_px < 0.0F) {
+                        throw std::invalid_argument("invalid pixel coordinates");
+                    }
                     if (!fields[6].empty()) {
                         const auto depth = std::stoul(fields[6]);
                         if (depth > 10000UL) {
@@ -569,6 +580,9 @@ private:
     }
 
     void save_annotations() const {
+        if (!annotation_file_.parent_path().empty()) {
+            std::filesystem::create_directories(annotation_file_.parent_path());
+        }
         const auto temporary_path = annotation_file_.string() + ".tmp";
         std::ofstream output(temporary_path, std::ios::trunc);
         if (!output) {
@@ -843,7 +857,7 @@ private:
         }
 
         cv::putText(color,
-                    "A annotate | H head | L/R hand | [ ] joint | click save | I occluded | C clear | E report | Q quit",
+                    "A annotate | H head | L left | T right | TAB side | [ ] joint | click save | I occluded | C clear | E report | Q quit",
                     cv::Point(10, color.rows - 12),
                     cv::FONT_HERSHEY_SIMPLEX, 0.31,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
