@@ -14,6 +14,7 @@ This register separates upstream code, project-owned integration, and material w
 - Integration is project-owned: CMake builds only the CPU algorithm sources; Driver4VR supplies its existing Kinect v1 Depth frames and calibrated intrinsics through `OnlyKinectSkeletonAdapter`. The upstream capture backends, GUI, recording stack, and CUDA implementation are not used.
 - Do not silently edit the vendored upstream files. Put Driver4VR-specific behavior in the adapter or a clearly documented patch, preserve the MIT notice, and re-check the diff against the pinned revision.
 - The upstream target is compiled as C++17 while the maintained Driver4VR core is C++20. This is an intentional compatibility boundary today, not evidence that the upstream project itself is C++20.
+- `ONLYKINECT_TRACE` changes public `SkeletonEstimator` struct layouts (including `HandMeasurement`/`HandData`), not just implementation code. Any Driver4VR translation unit that includes `SkeletonEstimator.h` must receive the same macro as the vendored library in trace builds; CMake now applies it to both the upstream target and `driver4vr_core`.
 
 ### libfreenect
 
