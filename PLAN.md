@@ -260,3 +260,11 @@ GitHub Actions:
 | Complete pipeline mean / p50 / p95 / p99 | 7,81 / 6,62 / 13,47 / 15,15 ms |
 
 Это offline replay на GitHub Actions runner, а не измерение на целевом ноутбуке. Эти цифры нельзя напрямую сравнивать с более ранним CI baseline 13,32 ms: runner и условия разных запусков не гарантированно идентичны. Не делать вывод о приросте производительности до повторного замера на одном и том же устройстве/runner. Основной хвост latency сейчас виден в OnlyKinect estimator (p95 8,63 ms); следующий аудит должен выяснить, какие ветви/позы вызывают его разброс, не меняя лимиты подгонки без проверки качества.
+
+### Разбор разброса OnlyKinect estimator
+
+- В per-frame CSV p50 estimator равен 1,48 ms, p95 — 8,63 ms; высокие кадры не объясняются простым периодом framesSinceFullFit < 12 (средние по остаткам frame_number % 12 близки).
+- В исходном vendored estimator стоимость зависит от fastPath, bodyTurning, здоровья четырёх limb tracks, числа точек и числа стартовых поз fitLimb; при полном поиске выполняются дополнительные starts и повторные SearchLimb/LimbCost.
+- До изменения лимитов нужно экспортировать диагностические признаки на каждый кадр: fastPath, framesSinceFullFit, bodyTurning, track health, число starts/точек для каждой конечности и количество recovery points. В upstream уже есть ONLYKINECT_TRACE, но текущий Driver4VR adapter не включает/не экспортирует эти trace-данные.
+- Не оптимизировать borrowed OnlyKinect fitting loops без такой корреляции и повторной проверки поз/покрытия joints.
+- В собственном adapter устранена одна лишняя per-frame копия std::vector<Skeleton>: ссылка на результат GetSkeletons() используется до следующего estimator.Update(). Изменение изолировано и не меняет алгоритм; GCC/Clang CI и replay для commit 470fe71c ещё выполняются.
