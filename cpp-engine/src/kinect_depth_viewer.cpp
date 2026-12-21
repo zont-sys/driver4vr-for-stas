@@ -131,7 +131,7 @@ private:
             self->capture_fps_window_start_ = received_at;
         }
 
-        self->sensor_timestamp_ms_ = timestamp;
+        self->sensor_timestamp_ticks_ = timestamp;
         self->received_at_ = received_at;
         ++self->frame_index_;
         self->has_frame_ = true;
@@ -224,7 +224,7 @@ private:
         if (!recording_metadata_) {
             throw std::runtime_error("Could not create recording metadata file.");
         }
-        recording_metadata_ << "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns\n";
+        recording_metadata_ << "filename,frame_index,sensor_timestamp_ticks,arrival_monotonic_ns\n";
         std::cout << "Kinect intrinsics saved: fx=" << intrinsics_.fx
                   << ", fy=" << intrinsics_.fy << ", cx=" << intrinsics_.cx
                   << ", cy=" << intrinsics_.cy << '\n';
@@ -404,7 +404,7 @@ private:
         std::ostringstream line2;
         line2 << "Depth: " << options_.min_depth_mm << "-" << options_.max_depth_mm
               << " mm   Frame: " << frame_index_
-              << "   Kinect time: " << sensor_timestamp_ms_ << " ms";
+              << "   Kinect clock: " << sensor_timestamp_ticks_ << " ticks";
         cv::putText(color, line2.str(), cv::Point(12, 49),
                     cv::FONT_HERSHEY_SIMPLEX, 0.48, cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
@@ -453,7 +453,7 @@ private:
 
         if (recording_metadata_) {
             recording_metadata_ << filename.str() << ',' << frame_index_ << ','
-                                << sensor_timestamp_ms_ << ','
+                                << sensor_timestamp_ticks_ << ','
                                 << latest_tracking_timestamp_ns_ << '\n';
             if (!recording_metadata_) {
                 throw std::runtime_error("Failed while writing recording metadata.");
@@ -486,7 +486,7 @@ private:
     driver4vr::DepthFrame latest_frame_;
     Clock::time_point received_at_{};
     Clock::time_point capture_fps_window_start_{Clock::now()};
-    std::uint32_t sensor_timestamp_ms_{0};
+    std::uint32_t sensor_timestamp_ticks_{0};
     std::uint64_t frame_index_{0};
     std::uint64_t saved_frame_count_{0};
     std::uint64_t capture_frame_count_{0};
