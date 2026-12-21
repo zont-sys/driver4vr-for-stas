@@ -50,8 +50,14 @@ std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metad
     }
 
     std::string line;
-    if (!std::getline(input, line) ||
-        line != "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns") {
+    if (!std::getline(input, line)) {
+        throw std::runtime_error("Unsupported recording metadata header: " + path.string());
+    }
+    // Older recordings used the misleading *_ms name for the same raw 60 MHz ticks.
+    const bool supported_header =
+        line == "filename,frame_index,sensor_timestamp_ticks,arrival_monotonic_ns" ||
+        line == "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns";
+    if (!supported_header) {
         throw std::runtime_error("Unsupported recording metadata header: " + path.string());
     }
 
@@ -77,7 +83,7 @@ std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metad
                                      std::to_string(line_number));
         }
 
-        const auto sensor_value = parse_u64(sensor_timestamp, "sensor_timestamp_ms");
+        const auto sensor_value = parse_u64(sensor_timestamp, "sensor_timestamp_ticks");
         if (sensor_value > 0xffffffffULL || filename.empty()) {
             throw std::runtime_error("Recording metadata value out of range at line " +
                                      std::to_string(line_number));
