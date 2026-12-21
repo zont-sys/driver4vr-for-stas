@@ -2541,8 +2541,9 @@ void SkeletonEstimator::Update(const std::shared_ptr<const HumanoidDetector::Bod
                     }
                     struct Start { Vec3 d1, d2; float step; const char* name = ""; };
                     std::vector<Start> starts;
+                    // run.d1/d2 were initialized from spec.d1Pred/d2Pred above,
+                    // so a separate "predicted" start repeated the same full-path search.
                     starts.push_back({ run.d1, run.d2, fast ? 7.0f : 14.0f, "current" });
-                    if (iteration == 0) starts.push_back({ run.spec.d1Pred, run.spec.d2Pred, 14.0f, "predicted" });
                     if (iteration == 0) {
                         Vec3 s1 = run.d1, s2 = run.d2;
                         bool have = false;
