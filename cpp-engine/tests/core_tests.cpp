@@ -77,6 +77,44 @@ int main() {
         require(std::abs(first->center_3d_m.x - (-0.1425F)) < 1e-4F, "back-projected X coordinate");
         require(std::abs(first->center_3d_m.y - (-0.0975F)) < 1e-4F, "back-projected Y coordinate follows Kinect optical +Y-down convention");
 
+        // Full-resolution synthetic floor exercises the 3D scene-model path.
+        const CameraIntrinsics floor_intrinsics{};
+        DepthFrame floor_frame{
+            640, 480, std::vector<std::uint16_t>(640U * 480U, 0)
+        };
+        for (std::size_t y = 205; y < floor_frame.height; ++y) {
+            const float normalized_y =
+                (static_cast<float>(y) - floor_intrinsics.cy) / floor_intrinsics.fy;
+            const float denominator = 0.95F * normalized_y + 0.312F;
+            if (denominator <= 0.0F) {
+                continue;
+            }
+            const auto depth = static_cast<std::uint16_t>(
+                std::lround(1140.0F / denominator));
+            if (depth < 350U || depth > 4500U) {
+                continue;
+            }
+            for (std::size_t x = 0; x < floor_frame.width; ++x) {
+                floor_frame.depth_mm[y * floor_frame.width + x] = depth;
+            }
+        }
+
+        DepthSceneModel scene_model;
+        (void)find_depth_components(floor_frame, floor_intrinsics, {}, &scene_model);
+        require(scene_model.floor_valid && scene_model.intrinsics_valid,
+                "full-resolution floor should initialize a cached 3D scene model");
+        (void)find_depth_components(floor_frame, floor_intrinsics, {}, &scene_model);
+        require(scene_model.frames_since_update == 2,
+                "unchanged intrinsics should reuse the cached room planes");
+
+        CameraIntrinsics changed_intrinsics = floor_intrinsics;
+        changed_intrinsics.fy *= 1.05F;
+        (void)find_depth_components(floor_frame, changed_intrinsics, {}, &scene_model);
+        require(scene_model.floor_valid &&
+                std::abs(scene_model.intrinsics.fy - changed_intrinsics.fy) < 1e-3F &&
+                scene_model.frames_since_update == 1,
+                "changing camera intrinsics must rebuild the cached 3D room model");
+
         // Synthetic connected human silhouette: head, torso, arms, and legs.
         DepthFrame person{160, 120, std::vector<std::uint16_t>(160 * 120, 0)};
         const auto fill_rect = [&person](int x0, int y0, int x1, int y1, std::uint16_t depth) {
