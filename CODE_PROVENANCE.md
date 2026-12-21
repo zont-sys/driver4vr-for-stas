@@ -9,7 +9,7 @@ This register separates upstream code, project-owned integration, and material w
 - Upstream: https://github.com/Adixqa/OnlyKinect
 - Pinned revision: `e93796bc266ad668b907632aa0740106f5613ed2`
 - License: MIT; original notice retained at `third_party/onlykinect/LICENSE`.
-- Compared local files against the exact upstream revision: `Humanoid.cpp`, `HumanoidDetector.cpp`, `SkeletonEstimator.cpp`, `Humanoid.h`, `HumanoidDetector.h`, `SkeletonEstimator.h`, `Trace.h`, `KinectFrames.h`, and `CudaAccel.h`. All nine files were byte-for-byte identical during the 2026-12-21 audit.
+- Compared local files against the exact upstream revision: `Humanoid.cpp`, `HumanoidDetector.cpp`, `SkeletonEstimator.cpp`, `Humanoid.h`, `HumanoidDetector.h`, `SkeletonEstimator.h`, `Trace.h`, `TraceSettings.inc`, `KinectFrames.h`, and `CudaAccel.h`. All ten files are byte-for-byte identical to the pinned revision; `TraceSettings.inc` was added on 2026-12-21 because the optional upstream trace build includes it.
 - Integration is project-owned: CMake builds only the CPU algorithm sources; Driver4VR supplies its existing Kinect v1 Depth frames and calibrated intrinsics through `OnlyKinectSkeletonAdapter`. The upstream capture backends, GUI, recording stack, and CUDA implementation are not used.
 - Do not silently edit the vendored upstream files. Put Driver4VR-specific behavior in the adapter or a clearly documented patch, preserve the MIT notice, and re-check the diff against the pinned revision.
 - The upstream target is compiled as C++17 while the maintained Driver4VR core is C++20. This is an intentional compatibility boundary today, not evidence that the upstream project itself is C++20.
