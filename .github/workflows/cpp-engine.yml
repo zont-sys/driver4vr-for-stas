@@ -68,10 +68,12 @@ jobs:
             export CC=clang
             export CXX=clang++
             LINKER_FLAGS="-fuse-ld=lld"
+            TRACE_OPTION=ON
           else
             export CC=gcc
             export CXX=g++
             LINKER_FLAGS=""
+            TRACE_OPTION=OFF
           fi
           cmake -S cpp-engine -B build/cpp-engine \
             -G Ninja \
@@ -81,7 +83,8 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="${LINKER_FLAGS}" \
             -DDRIVER4VR_BUILD_TESTS=ON \
             -DDRIVER4VR_BUILD_KINECT_VIEWER=ON \
-            -DDRIVER4VR_BUILD_RECORDING_VIEWER=ON
+            -DDRIVER4VR_BUILD_RECORDING_VIEWER=ON \
+            -DDRIVER4VR_ENABLE_ONLYKINECT_TRACE="${TRACE_OPTION}"
 
       - name: Build all C++ targets
         run: cmake --build build/cpp-engine --parallel 2
@@ -103,7 +106,12 @@ jobs:
         run: |
           ./build/cpp-engine/driver4vr_recording_viewer \
             --export-report-only recordings/kinect-1797746161537 \
-            --report-dir build/kinect-cpp-report
+            --report-dir build/kinect-cpp-report \
+            --onlykinect-trace
+
+      - name: Validate OnlyKinect trace JSONL (Clang only)
+        if: matrix.compiler == 'clang'
+        run: python3 -c "import csv,json; from pathlib import Path; p=Path('build/kinect-cpp-report/kinect-1797746161537'); n=sum(1 for _ in csv.DictReader((p/'frame-report.csv').open(newline=''))); rows=[json.loads(x) for x in (p/'onlykinect-trace.jsonl').open() if x.strip()]; assert len(rows)==n,(len(rows),n); assert all(x.get('frame')==i for i,x in enumerate(rows,1)); assert all(x.get('trace') is None or isinstance(x['trace'],dict) for x in rows); print('Validated',len(rows),'OnlyKinect trace records')"
 
       - name: Verify human detection on recordings (Clang only)
         if: matrix.compiler == 'clang'
