@@ -6,6 +6,7 @@
 #include "driver4vr/tracking_types.hpp"
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace driver4vr {
@@ -68,6 +69,8 @@ public:
         TimestampNs timestamp_ns);
 
     void reset() noexcept;
+    [[nodiscard]] bool set_onlykinect_trace_enabled(bool enabled) noexcept;
+    [[nodiscard]] std::string take_onlykinect_trace();
     [[nodiscard]] bool hand_identity_calibrated() const noexcept {
         return hand_tracker_.calibrated();
     }
