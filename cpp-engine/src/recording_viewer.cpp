@@ -34,6 +34,7 @@ struct Options {
     std::uint16_t max_depth_mm{4500};
     double fps{30.0};
     bool export_report_only{false};
+    bool onlykinect_trace{false};
     std::filesystem::path annotation_file;
 };
 
@@ -122,7 +123,8 @@ void write_hand_columns(std::ostream& output,
 ReportStats export_full_report(
     const std::filesystem::path& recording_directory,
     const std::filesystem::path& reports_root,
-    const driver4vr::CameraIntrinsics& intrinsics) {
+    const driver4vr::CameraIntrinsics& intrinsics,
+    bool onlykinect_trace) {
     driver4vr::PgmSequenceSource sequence(recording_directory);
     driver4vr::DepthTrackingPipeline pipeline;
 
@@ -130,6 +132,20 @@ ReportStats export_full_report(
     std::filesystem::create_directories(output_directory);
     const auto csv_path = output_directory / "frame-report.csv";
     const auto summary_path = output_directory / "summary.md";
+    const auto trace_path = output_directory / "onlykinect-trace.jsonl";
+
+    std::ofstream trace;
+    if (onlykinect_trace) {
+        if (!pipeline.set_onlykinect_trace_enabled(true)) {
+            throw std::runtime_error(
+                "OnlyKinect trace is not compiled in. Reconfigure with "
+                "-DDRIVER4VR_ENABLE_ONLYKINECT_TRACE=ON.");
+        }
+        trace.open(trace_path, std::ios::trunc);
+        if (!trace) {
+            throw std::runtime_error("Cannot create OnlyKinect trace: " + trace_path.string());
+        }
+    }
 
     std::ofstream csv(csv_path, std::ios::trunc);
     if (!csv) {
@@ -181,6 +197,14 @@ ReportStats export_full_report(
         const auto result = pipeline.process(*frame, intrinsics, timestamp_ns);
         const auto filename = sequence.current_path().filename().string();
         ++stats.frames;
+        if (onlykinect_trace) {
+            const std::string frame_trace = pipeline.take_onlykinect_trace();
+            trace << "{\"frame\":" << stats.frames << ",\"trace\":"
+                  << (frame_trace.empty() ? "null" : frame_trace) << "}\n";
+            if (!trace) {
+                throw std::runtime_error("Failed while writing OnlyKinect trace: " + trace_path.string());
+            }
+        }
         if (result.body_found) {
             ++stats.person_found;
         } else {
@@ -297,6 +321,12 @@ ReportStats export_full_report(
     if (!csv) {
         throw std::runtime_error("Failed while closing frame report: " + csv_path.string());
     }
+    if (onlykinect_trace) {
+        trace.close();
+        if (!trace) {
+            throw std::runtime_error("Failed while closing OnlyKinect trace: " + trace_path.string());
+        }
+    }
 
     const double body_rate = stats.frames == 0 ? 0.0 :
         100.0 * static_cast<double>(stats.person_found) / static_cast<double>(stats.frames);
@@ -374,8 +404,11 @@ ReportStats export_full_report(
             << "- Mean complete OnlyKinect adapter time: " << mean_onlykinect_total_ms << " ms/frame\n"
             << "- Mean complete tracking pipeline time: " << mean_pipeline_total_ms << " ms/frame\n"
             << "- Mean tracked / inferred joints when skeleton is valid: "
-            << mean_tracked_joints << " / " << mean_inferred_joints << "\n\n"
-            << "## Frames where a person was not selected\n\n";
+            << mean_tracked_joints << " / " << mean_inferred_joints << "\n";
+    if (onlykinect_trace) {
+        summary << "- Detailed OnlyKinect trace: `" << trace_path.filename().string() << "`\n";
+    }
+    summary << "\n## Frames where a person was not selected\n\n";
     if (stats.person_lost_frames.empty()) {
         summary << "None.\n";
     } else {
@@ -1084,7 +1117,8 @@ private:
         (void)cv::waitKey(1);
         try {
             const auto stats = export_full_report(
-                sequence_.directory(), options_.report_directory, intrinsics_);
+                sequence_.directory(), options_.report_directory, intrinsics_,
+                options_.onlykinect_trace);
             std::ostringstream message;
             message << "Report saved: " << options_.report_directory.string()
                     << " (" << stats.frames << " frames)";
@@ -1397,7 +1431,7 @@ std::uint16_t parse_depth_value(const std::string& value, const char* option_nam
 Options parse_options(int argc, char** argv) {
     if (argc < 2) {
         throw std::invalid_argument(
-            "Usage: driver4vr_recording_viewer <recording-directory> [--min-mm N] [--max-mm N] [--fps N] [--report-dir PATH] [--landmarks PATH]");
+            "Usage: driver4vr_recording_viewer <recording-directory> [--min-mm N] [--max-mm N] [--fps N] [--report-dir PATH] [--landmarks PATH] [--onlykinect-trace]");
     }
 
     Options options;
@@ -1405,7 +1439,7 @@ Options parse_options(int argc, char** argv) {
     if (std::string(argv[1]) == "--export-report-only") {
         if (argc < 3) {
             throw std::invalid_argument(
-                "Usage: driver4vr_recording_viewer --export-report-only <recording-directory> [--report-dir PATH]");
+                "Usage: driver4vr_recording_viewer --export-report-only <recording-directory> [--report-dir PATH] [--onlykinect-trace]");
         }
         options.export_report_only = true;
         options.recording_directory = argv[2];
@@ -1415,6 +1449,10 @@ Options parse_options(int argc, char** argv) {
     }
     for (int i = first_option; i < argc; ++i) {
         const std::string argument(argv[i]);
+        if (argument == "--onlykinect-trace") {
+            options.onlykinect_trace = true;
+            continue;
+        }
         if (i + 1 >= argc) {
             throw std::invalid_argument("Missing value after " + argument);
         }
@@ -1465,7 +1503,8 @@ int main(int argc, char** argv) {
             }
             const auto intrinsics = driver4vr::load_camera_intrinsics(calibration);
             (void)export_full_report(
-                sequence.directory(), options.report_directory, intrinsics);
+                sequence.directory(), options.report_directory, intrinsics,
+                options.onlykinect_trace);
             return 0;
         }
         RecordingViewer viewer(options);
