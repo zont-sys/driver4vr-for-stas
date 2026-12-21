@@ -2,6 +2,21 @@
 
 This directory stores real Kinect v1 Depth sessions used for offline regression and detector validation. A recording folder contains 16-bit PGM frames, camera intrinsics and frame metadata.
 
+
+## Frame metadata and clocks
+
+New recordings use this metadata header:
+
+```csv
+filename,frame_index,sensor_timestamp_ticks,arrival_monotonic_ns
+```
+
+`sensor_timestamp_ticks` is the raw 32-bit Kinect v1 device-clock counter at 60 MHz. It is **not milliseconds** and wraps approximately every 71.6 seconds. Do not calculate elapsed time by subtracting raw values without handling wraparound.
+
+`arrival_monotonic_ns` is the host's monotonic timestamp captured when the frame callback receives the image. The live tracking pipeline uses this host clock for frame-to-frame timing. It is independent of wall-clock time and must not be compared with timestamps from another machine.
+
+Older recordings may have the legacy column name `sensor_timestamp_ms`; those values were also raw device ticks. The C++ reader accepts both headers and interprets both as raw ticks.
+
 ## Current recording
 
 `kinect-1797746161537/` contains 732 frames at 640×480, the factory depth-camera intrinsics and `recording.csv`. Its `person_presence.csv` labels three positive example frames:
