@@ -4,6 +4,7 @@ project(driver4vr_cpp_engine VERSION 0.2.0 LANGUAGES C CXX)
 option(DRIVER4VR_BUILD_TESTS "Build engine tests" ON)
 option(DRIVER4VR_BUILD_KINECT_VIEWER "Build the live Kinect v1 depth viewer" ON)
 option(DRIVER4VR_BUILD_RECORDING_VIEWER "Build the offline Kinect recording GUI" ON)
+option(DRIVER4VR_ENABLE_ONLYKINECT_TRACE "Compile detailed OnlyKinect diagnostics for offline profiling" OFF)
 
 # OnlyKinect's depth-only body-part segmentation and 3D skeleton fitting.
 # Build only the CPU algorithm sources; no USB backend, GUI, CUDA or Metal.
@@ -22,6 +23,9 @@ target_compile_definitions(driver4vr_onlykinect_skeleton PRIVATE
     ONLYKINECT_HAS_V1=0
     ONLYKINECT_HAS_V2=0
 )
+if(DRIVER4VR_ENABLE_ONLYKINECT_TRACE)
+    target_compile_definitions(driver4vr_onlykinect_skeleton PRIVATE ONLYKINECT_TRACE)
+endif()
 set_target_properties(driver4vr_onlykinect_skeleton PROPERTIES
     CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON
@@ -44,6 +48,9 @@ add_library(driver4vr_core
 )
 target_include_directories(driver4vr_core PUBLIC include)
 target_link_libraries(driver4vr_core PRIVATE driver4vr_onlykinect_skeleton)
+if(DRIVER4VR_ENABLE_ONLYKINECT_TRACE)
+    target_compile_definitions(driver4vr_core PRIVATE DRIVER4VR_ENABLE_ONLYKINECT_TRACE)
+endif()
 target_compile_features(driver4vr_core PUBLIC cxx_std_20)
 set_target_properties(driver4vr_core PROPERTIES CXX_EXTENSIONS OFF)
 
