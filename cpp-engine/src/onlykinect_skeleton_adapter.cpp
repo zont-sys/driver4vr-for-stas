@@ -347,6 +347,20 @@ struct OnlyKinectSkeletonAdapter::Impl {
         return output;
     }
 
+    bool set_trace_enabled(bool enabled) noexcept {
+#ifdef DRIVER4VR_ENABLE_ONLYKINECT_TRACE
+        estimator.SetTrace(enabled);
+        return true;
+#else
+        (void)enabled;
+        return false;
+#endif
+    }
+
+    std::string take_trace() {
+        return estimator.TakeTrace();
+    }
+
     void reset() noexcept {
         detector.ResetTracking();
         detector.OnCameraMoved();
@@ -395,6 +409,14 @@ int OnlyKinectSkeletonAdapter::quality_level() const noexcept {
 
 OnlyKinectTimingBreakdown OnlyKinectSkeletonAdapter::timings() const noexcept {
     return impl_ ? impl_->timing : OnlyKinectTimingBreakdown{};
+}
+
+bool OnlyKinectSkeletonAdapter::set_trace_enabled(bool enabled) noexcept {
+    return impl_ && impl_->set_trace_enabled(enabled);
+}
+
+std::string OnlyKinectSkeletonAdapter::take_trace() {
+    return impl_ ? impl_->take_trace() : std::string{};
 }
 
 } // namespace driver4vr
