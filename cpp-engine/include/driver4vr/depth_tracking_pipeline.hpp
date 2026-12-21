@@ -14,7 +14,7 @@ namespace driver4vr {
 struct DepthTrackingConfig {
     DepthAnchorConfig detection{};
     TemporalFilterConfig head_temporal{};
-    TemporalFilterConfig upper_body_temporal{};
+    // OnlyKinect already performs per-joint temporal estimation; avoid double filtering.
     HandIdentityConfig hand_identity{};
 };
 
