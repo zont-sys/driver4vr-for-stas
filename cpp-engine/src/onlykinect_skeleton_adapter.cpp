@@ -348,7 +348,7 @@ struct OnlyKinectSkeletonAdapter::Impl {
     }
 
     bool set_trace_enabled(bool enabled) noexcept {
-#ifdef DRIVER4VR_ENABLE_ONLYKINECT_TRACE
+#ifdef ONLYKINECT_TRACE
         estimator.SetTrace(enabled);
         return true;
 #else
