@@ -192,6 +192,22 @@ The same report can be created without opening a GUI:
 
 This export replays all source frames from the beginning with a fresh temporal pipeline. It does not depend on the position where the GUI playback is paused.
 
+For detailed OnlyKinect fitting diagnostics, build the offline viewer with trace support enabled (it is **off by default**):
+
+```sh
+CC=clang CXX=clang++ cmake -S cpp-engine -B build/cpp-recording-trace \
+  -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DDRIVER4VR_BUILD_KINECT_VIEWER=OFF \
+  -DDRIVER4VR_BUILD_RECORDING_VIEWER=ON \
+  -DDRIVER4VR_ENABLE_ONLYKINECT_TRACE=ON
+cmake --build build/cpp-recording-trace --target driver4vr_recording_viewer -j"$(nproc)"
+./build/cpp-recording-trace/driver4vr_recording_viewer \
+  --export-report-only recordings/kinect-1797746161537 \
+  --report-dir build/kinect-trace-report --onlykinect-trace
+```
+
+This writes `onlykinect-trace.jsonl` beside the CSV report, with one JSON object per source frame. It includes upstream estimator decisions and fitting diagnostics; use it to correlate expensive frames with full/fast fitting paths, body turning, limb state and fit inputs. Trace generation adds CPU work and memory/file output, so use it only for offline profiling, not the normal live runtime. A build without the CMake option rejects `--onlykinect-trace` instead of silently producing an empty file.
+
 ## Architecture rules
 
 - Capture, preprocessing, detection, association, temporal filtering and output stay separate.
