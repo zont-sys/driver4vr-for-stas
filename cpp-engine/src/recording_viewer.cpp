@@ -151,7 +151,7 @@ ReportStats export_full_report(
     if (!csv) {
         throw std::runtime_error("Cannot create report file: " + csv_path.string());
     }
-    csv << "frame_number,filename,source_frame,sensor_timestamp_ms,arrival_monotonic_ns,"
+    csv << "frame_number,filename,source_frame,sensor_timestamp_ticks,arrival_monotonic_ns,"
            "person_found,body_area,body_bounds_valid,body_min_x_px,body_min_y_px,"
            "body_max_x_px,body_max_y_px,floor_geometry_valid,scene_plane_count,"
            "body_width_mm,body_height_mm,body_depth_mm,head_state,head_x_m,head_y_m,"
@@ -250,7 +250,7 @@ ReportStats export_full_report(
 
         csv << stats.frames << ',' << filename << ',';
         if (metadata) {
-            csv << metadata->frame_index << ',' << metadata->sensor_timestamp_ms
+            csv << metadata->frame_index << ',' << metadata->sensor_timestamp_ticks
                 << ',' << metadata->arrival_monotonic_ns;
         } else {
             csv << ",,";
@@ -1355,7 +1355,7 @@ private:
         std::ostringstream line4;
         line4 << "Depth " << options_.min_depth_mm << "-" << options_.max_depth_mm << " mm";
         if (latest_metadata_) {
-            line4 << "   Sensor " << latest_metadata_->sensor_timestamp_ms << " ms"
+            line4 << "   Sensor clock " << latest_metadata_->sensor_timestamp_ticks << " ticks"
                   << "   Source frame " << latest_metadata_->frame_index;
         }
         cv::putText(color, line4.str(), cv::Point(10, 88),
