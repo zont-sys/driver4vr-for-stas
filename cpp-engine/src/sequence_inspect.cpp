@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
                       << " size=" << frame->width << "x" << frame->height;
             if (sequence.current_metadata()) {
                 std::cout << " arrival_ns=" << sequence.current_metadata()->arrival_monotonic_ns
-                          << " sensor_ms=" << sequence.current_metadata()->sensor_timestamp_ms;
+                          << " sensor_ticks=" << sequence.current_metadata()->sensor_timestamp_ticks;
             }
             std::cout << " body=" << (anchors.body_found ? "yes" : "no")
                       << " body_area=" << anchors.body_area
