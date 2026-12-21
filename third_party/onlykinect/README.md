@@ -8,7 +8,7 @@ Imported source files:
 - `HumanoidDetector.cpp` — depth clustering, floor/wall removal, person segmentation and body-part labels.
 - `SkeletonEstimator.cpp` — 3D torso fitting, limb fitting, anatomical side continuity, temporal filtering and bone-length projection.
 - `Humanoid.cpp` — anthropometric constraints used by the estimator.
-- Required public headers and the upstream trace header.
+- Required public headers, the upstream trace header, and `TraceSettings.inc` (used only when optional trace diagnostics are compiled).
 
 The capture backends, C API, GUI, recording system, CUDA implementation and platform installers are intentionally not included. Driver4VR feeds its existing Kinect-v1 depth frames and camera intrinsics to the detector directly. The imported estimator is built CPU-only; CUDA/Metal are disabled.
 
