@@ -111,7 +111,15 @@ jobs:
 
       - name: Validate OnlyKinect trace JSONL (Clang only)
         if: matrix.compiler == 'clang'
-        run: python3 -c "import csv,json; from pathlib import Path; p=Path('build/kinect-cpp-report/kinect-1797746161537'); n=sum(1 for _ in csv.DictReader((p/'frame-report.csv').open(newline=''))); rows=[json.loads(x) for x in (p/'onlykinect-trace.jsonl').open() if x.strip()]; assert len(rows)==n,(len(rows),n); assert all(x.get('frame')==i for i,x in enumerate(rows,1)); assert all(x.get('trace') is None or isinstance(x['trace'],dict) for x in rows); print('Validated',len(rows),'OnlyKinect trace records')"
+        run: python3 -c "import csv,json; from pathlib import Path; p=Path('build/kinect-cpp-report/kinect-1797746161537'); n=sum(1 for _ in csv.DictReader((p/'frame-report.csv').open(newline=''))); rows=[json.loads(x) for x in (p/'onlykinect-trace.jsonl').open() if x.strip()]; assert len(rows)==n,(len(rows),n); assert all(x.get('frame')==i for i,x in enumerate(rows,1)); assert all(isinstance(x.get('trace'),dict) for x in rows); assert any(any('fitMode' in person for person in (x['trace'].get('persons') or [])) for x in rows); print('Validated',len(rows),'OnlyKinect trace records with fit diagnostics')"
+
+      - name: Ensure trace stays disabled by default (GCC only)
+        if: matrix.compiler == 'gcc'
+        run: |
+          if ./build/cpp-engine/driver4vr_recording_viewer --export-report-only recordings/kinect-1797746161537 --report-dir build/trace-disabled --onlykinect-trace; then
+            echo 'Trace unexpectedly enabled in the default GCC build'
+            exit 1
+          fi
 
       - name: Verify human detection on recordings (Clang only)
         if: matrix.compiler == 'clang'
