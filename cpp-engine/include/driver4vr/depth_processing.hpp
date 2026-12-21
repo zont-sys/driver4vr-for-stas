@@ -36,6 +36,8 @@ struct DepthSceneModel {
     std::size_t frames_since_update{1000};
     std::size_t frame_width{};
     std::size_t frame_height{};
+    CameraIntrinsics intrinsics{};
+    bool intrinsics_valid{false};
 };
 struct SegmentationConfig {
     std::uint16_t min_depth_mm{350};
