@@ -414,24 +414,39 @@ void estimate_scene_planes(
 
     const auto minimum_wall_support = std::max<std::size_t>(
         250, points.size() / 28);
-    for (int wall = 0; wall < 2 && remaining.size() >= minimum_wall_support; ++wall) {
+    constexpr int maximum_wall_fit_attempts = 3;
+    std::size_t accepted_walls = 0;
+    for (int attempt = 0;
+         attempt < maximum_wall_fit_attempts &&
+         accepted_walls < 2 &&
+         remaining.size() >= minimum_wall_support;
+         ++attempt) {
         const auto fit = fit_dominant_plane(
             points, remaining, &model.up_normal,
             320, 45.0F, minimum_wall_support,
             static_cast<std::uint32_t>(0x91e1U) +
-                static_cast<std::uint32_t>(wall) * 7919U);
-        if (!fit.valid ||
-            !is_plausible_wall(fit.plane, points, remaining, model.up_normal)) {
+                static_cast<std::uint32_t>(attempt) * 7919U);
+        if (!fit.valid) {
             break;
         }
 
-        model.planes.push_back(fit.plane);
+        const bool plausible =
+            is_plausible_wall(fit.plane, points, remaining, model.up_normal);
+        const auto previous_size = remaining.size();
         remaining.erase(
             std::remove_if(remaining.begin(), remaining.end(),
                 [&points, &fit](std::size_t index) {
                     return std::abs(plane_distance(fit.plane, points[index])) <= 45.0F;
                 }),
             remaining.end());
+        if (remaining.size() == previous_size) {
+            break;
+        }
+
+        if (plausible) {
+            model.planes.push_back(fit.plane);
+            ++accepted_walls;
+        }
     }
 }
 
