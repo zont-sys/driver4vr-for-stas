@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 
 namespace driver4vr {
 
@@ -43,6 +44,8 @@ public:
     [[nodiscard]] float average_frame_ms() const noexcept;
     [[nodiscard]] int quality_level() const noexcept;
     [[nodiscard]] OnlyKinectTimingBreakdown timings() const noexcept;
+    [[nodiscard]] bool set_trace_enabled(bool enabled) noexcept;
+    [[nodiscard]] std::string take_trace();
 
 private:
     struct Impl;
