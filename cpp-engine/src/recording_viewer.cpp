@@ -199,8 +199,13 @@ ReportStats export_full_report(
         ++stats.frames;
         if (onlykinect_trace) {
             const std::string frame_trace = pipeline.take_onlykinect_trace();
-            trace << "{\"frame\":" << stats.frames << ",\"trace\":"
-                  << (frame_trace.empty() ? "null" : frame_trace) << "}\n";
+            trace << "{\"frame\":" << stats.frames << ",\"trace\":";
+            if (frame_trace.empty()) {
+                trace << "null";
+            } else {
+                trace << frame_trace;
+            }
+            trace << "}\n";
             if (!trace) {
                 throw std::runtime_error("Failed while writing OnlyKinect trace: " + trace_path.string());
             }
