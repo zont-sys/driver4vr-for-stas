@@ -115,6 +115,18 @@ int main() {
                 scene_model.frames_since_update == 1,
                 "changing camera intrinsics must rebuild the cached 3D room model");
 
+        DepthFrame sparse_frame{
+            640, 480, std::vector<std::uint16_t>(640U * 480U, 0)
+        };
+        for (int i = 0; i < 9; ++i) {
+            (void)find_depth_components(sparse_frame, changed_intrinsics, {}, &scene_model);
+        }
+        require(scene_model.frames_since_update == 9,
+                "sparse-depth fallback frames should count toward scene-model refresh");
+        (void)find_depth_components(floor_frame, changed_intrinsics, {}, &scene_model);
+        require(scene_model.floor_valid && scene_model.frames_since_update == 1,
+                "the first dense frame after prolonged sparse depth should refresh room planes");
+
         // Synthetic connected human silhouette: head, torso, arms, and legs.
         DepthFrame person{160, 120, std::vector<std::uint16_t>(160 * 120, 0)};
         const auto fill_rect = [&person](int x0, int y0, int x1, int y1, std::uint16_t depth) {
