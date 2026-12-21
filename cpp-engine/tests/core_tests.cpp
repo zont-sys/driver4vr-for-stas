@@ -398,22 +398,6 @@ int main() {
 
         const auto sequence_dir =
             std::filesystem::temp_directory_path() / "driver4vr_pgm_sequence_tests";
-        // Backward compatibility: old recordings called the raw device ticks milliseconds.
-        {
-            std::ofstream metadata(sequence_dir / "recording.csv", std::ios::trunc);
-            metadata << "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns\\n"
-                     << "depth_000001.pgm,17,4294000000,123456789\\n"
-                     << "depth_000002.pgm,18,1000000,156789123\\n";
-        }
-        PgmSequenceSource legacy_sequence(sequence_dir);
-        require(legacy_sequence.next().has_value() &&
-                legacy_sequence.current_metadata().has_value() &&
-                legacy_sequence.current_metadata()->sensor_timestamp_ticks == 4294000000U,
-                "legacy recording metadata should preserve raw Kinect device ticks");
-        require(legacy_sequence.next().has_value() &&
-                legacy_sequence.current_metadata()->sensor_timestamp_ticks == 1000000U,
-                "legacy metadata should preserve the raw tick value across device-clock wrap");
-
         std::filesystem::remove_all(sequence_dir);
         std::filesystem::create_directories(sequence_dir);
         write_pgm(sequence_dir / "depth_000002.pgm", 2, 2, {2000, 2001, 2002, 2003});
@@ -805,6 +789,22 @@ int main() {
             rejected_bad_filter_config = true;
         }
         require(rejected_bad_filter_config, "invalid temporal filter configuration should be rejected");
+
+        // Backward compatibility: old recordings called the raw device ticks milliseconds.
+        {
+            std::ofstream metadata(sequence_dir / "recording.csv", std::ios::trunc);
+            metadata << "filename,frame_index,sensor_timestamp_ms,arrival_monotonic_ns\n"
+                     << "depth_000001.pgm,17,4294000000,123456789\n"
+                     << "depth_000002.pgm,18,1000000,156789123\n";
+        }
+        PgmSequenceSource legacy_sequence(sequence_dir);
+        require(legacy_sequence.next().has_value() &&
+                legacy_sequence.current_metadata().has_value() &&
+                legacy_sequence.current_metadata()->sensor_timestamp_ticks == 4294000000U,
+                "legacy recording metadata should preserve raw Kinect device ticks");
+        require(legacy_sequence.next().has_value() &&
+                legacy_sequence.current_metadata()->sensor_timestamp_ticks == 1000000U,
+                "legacy metadata should preserve the raw tick value across device-clock wrap");
 
         std::filesystem::remove_all(sequence_dir);
 
