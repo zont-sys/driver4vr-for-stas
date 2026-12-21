@@ -49,7 +49,8 @@ add_library(driver4vr_core
 target_include_directories(driver4vr_core PUBLIC include)
 target_link_libraries(driver4vr_core PRIVATE driver4vr_onlykinect_skeleton)
 if(DRIVER4VR_ENABLE_ONLYKINECT_TRACE)
-    target_compile_definitions(driver4vr_core PRIVATE DRIVER4VR_ENABLE_ONLYKINECT_TRACE)
+    # The macro changes upstream public struct layouts; every consumer must match.
+    target_compile_definitions(driver4vr_core PRIVATE ONLYKINECT_TRACE)
 endif()
 target_compile_features(driver4vr_core PUBLIC cxx_std_20)
 set_target_properties(driver4vr_core PROPERTIES CXX_EXTENSIONS OFF)
