@@ -111,7 +111,30 @@ jobs:
 
       - name: Validate OnlyKinect trace JSONL (Clang only)
         if: matrix.compiler == 'clang'
-        run: python3 -c "import csv,json; from pathlib import Path; p=Path('build/kinect-cpp-report/kinect-1797746161537'); n=sum(1 for _ in csv.DictReader((p/'frame-report.csv').open(newline=''))); rows=[json.loads(x) for x in (p/'onlykinect-trace.jsonl').open() if x.strip()]; assert len(rows)==n,(len(rows),n); assert all(x.get('frame')==i for i,x in enumerate(rows,1)); assert all(isinstance(x.get('trace'),dict) for x in rows); assert any(any('fitMode' in person for person in (x['trace'].get('persons') or [])) for x in rows); print('Validated',len(rows),'OnlyKinect trace records with fit diagnostics')"
+        run: |
+          python3 - <<'PY'
+          import csv
+          import json
+          from pathlib import Path
+
+          report = Path('build/kinect-cpp-report/kinect-1797746161537')
+          with (report / 'frame-report.csv').open(newline='') as stream:
+              frame_count = sum(1 for _ in csv.DictReader(stream))
+          with (report / 'onlykinect-trace.jsonl').open() as stream:
+              traces = [json.loads(line) for line in stream if line.strip()]
+          assert len(traces) == frame_count, (len(traces), frame_count)
+          assert all(item.get('frame') == index for index, item in enumerate(traces, 1))
+          assert all(isinstance(item.get('trace'), dict) for item in traces)
+          assert any(any('fitMode' in person for person in (item['trace'].get('persons') or [])) for item in traces)
+          for item in traces:
+              for person in item['trace'].get('persons') or []:
+                  for limb in person.get('limbs') or []:
+                      for fit in limb.get('fits') or []:
+                          starts = next((value for key, value in fit.items() if key.startswith('starts[')), [])
+                          poses = [(start['stepDeg'], tuple(start['startElbow']), tuple(start['startTip'])) for start in starts]
+                          assert len(poses) == len(set(poses)), (item['frame'], limb['limb'], fit['iteration'])
+          print(f'Validated {len(traces)} trace records and unique fit starts')
+          PY
 
       - name: Ensure trace stays disabled by default (GCC only)
         if: matrix.compiler == 'gcc'
