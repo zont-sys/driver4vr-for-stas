@@ -239,7 +239,7 @@ int main() {
         // Full-size Kinect-like scene: a sloped floor and a large wall must
         // be removed before the 3D person cluster is selected. The person is
         // intentionally clipped by the bottom image edge and raises both arms.
-        DepthFrame room_scene{640, 480, std::vector<std::uint16_t>(640 * 480, 3500)};
+        DepthFrame room_scene{640, 480, std::vector<std::uint16_t>(640 * 480, 0)};
         const CameraIntrinsics room_intrinsics{575.815735F, 575.815735F, 320.0F, 240.0F};
         const Point3f floor_normal{0.02F, -0.995F, -0.10F};
         const auto fill_scene_pixel = [&room_scene](int x, int y, std::uint16_t depth) {
@@ -262,6 +262,19 @@ int main() {
                         fill_scene_pixel(x, y, static_cast<std::uint16_t>(floor_depth));
                     }
                 }
+            }
+        }
+        // A close, broad but physically short planar object is deliberately
+        // made more dominant than the distant wall. It must be rejected as a
+        // wall without preventing RANSAC from finding the real room wall.
+        for (int y = 0; y <= 160; ++y) {
+            for (int x = 0; x < 640; ++x) {
+                fill_scene_pixel(x, y, 3500);
+            }
+        }
+        for (int y = 70; y <= 369; ++y) {
+            for (int x = 95; x <= 544; ++x) {
+                fill_scene_pixel(x, y, 1400);
             }
         }
         const auto distance_to_segment = [](float px, float py, float ax, float ay,
@@ -305,6 +318,19 @@ int main() {
                 fill_scene_pixel(x, y, static_cast<std::uint16_t>(curved_depth));
             }
         }
+        DepthSceneModel room_model;
+        (void)find_depth_components(room_scene, room_intrinsics, {}, &room_model);
+        require(room_model.floor_valid && room_model.planes.size() >= 2,
+                "rejecting a dominant non-wall plane must not stop the search for the real wall");
+        const auto wall_alignment =
+            room_model.planes.size() >= 2
+                ? std::abs(room_model.planes[1].normal.x * room_model.up_normal.x +
+                           room_model.planes[1].normal.y * room_model.up_normal.y +
+                           room_model.planes[1].normal.z * room_model.up_normal.z)
+                : 1.0F;
+        require(wall_alignment < 0.25F,
+                "accepted room wall normal should remain perpendicular to the floor normal");
+
         DepthAnchorDetector scene_detector(anchor_config);
         const auto scene_anchors = scene_detector.detect(room_scene, room_intrinsics);
         require(scene_anchors.body_found,
