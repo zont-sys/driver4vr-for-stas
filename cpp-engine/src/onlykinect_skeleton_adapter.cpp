@@ -308,7 +308,7 @@ struct OnlyKinectSkeletonAdapter::Impl {
         average_ms = estimator.GetAverageFrameMs();
         quality = estimator.GetQualityLevel();
 
-        const auto skeletons = estimator.GetSkeletons();
+        const auto& skeletons = estimator.GetSkeletons();
         float selected_iou = 0.0F;
         const int selected_id = select_person_id(
             selected_bounds_valid, selected_min_x, selected_min_y,
