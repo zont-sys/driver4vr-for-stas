@@ -48,8 +48,12 @@ Point3f cross(const Point3f& a, const Point3f& b) noexcept {
     };
 }
 
+float squared_length(const Point3f& value) noexcept {
+    return dot(value, value);
+}
+
 float length(const Point3f& value) noexcept {
-    return std::sqrt(dot(value, value));
+    return std::sqrt(squared_length(value));
 }
 
 Point3f normalized(const Point3f& value) noexcept {
@@ -234,9 +238,10 @@ PlaneFit fit_dominant_plane(
         const Point3f pa{a.x_mm, a.y_mm, a.z_mm};
         const Point3f pb{b.x_mm, b.y_mm, b.z_mm};
         const Point3f pc{c.x_mm, c.y_mm, c.z_mm};
-        if (length(subtract(pa, pb)) < 250.0F ||
-            length(subtract(pa, pc)) < 250.0F ||
-            length(subtract(pb, pc)) < 250.0F) {
+        constexpr float minimum_sample_separation_squared = 250.0F * 250.0F;
+        if (squared_length(subtract(pa, pb)) < minimum_sample_separation_squared ||
+            squared_length(subtract(pa, pc)) < minimum_sample_separation_squared ||
+            squared_length(subtract(pb, pc)) < minimum_sample_separation_squared) {
             continue;
         }
 
@@ -550,10 +555,6 @@ std::vector<Component2D> find_depth_components_3d(
             queue.clear();
             depths.clear();
             queue.push_back(static_cast<std::size_t>(grid[start_cell]));
-            std::size_t sample_min_x = points[queue.front()].pixel_x;
-            std::size_t sample_max_x = sample_min_x;
-            std::size_t sample_min_y = points[queue.front()].pixel_y;
-            std::size_t sample_max_y = sample_min_y;
             double sum_x_mm = 0.0, sum_y_mm = 0.0, sum_z_mm = 0.0;
 
             float min_lateral = std::numeric_limits<float>::max();
@@ -571,11 +572,6 @@ std::vector<Component2D> find_depth_components_3d(
                 sum_y_mm += point.y_mm;
                 sum_z_mm += point.z_mm;
                 depths.push_back(point.depth_mm);
-
-                sample_min_x = std::min(sample_min_x, point.pixel_x);
-                sample_max_x = std::max(sample_max_x, point.pixel_x);
-                sample_min_y = std::min(sample_min_y, point.pixel_y);
-                sample_max_y = std::max(sample_max_y, point.pixel_y);
 
                 const float along_lateral = dot(lateral, p);
                 const float above_floor = dot(vertical, p) + scene_model.planes.front().offset_mm;
@@ -618,7 +614,8 @@ std::vector<Component2D> find_depth_components_3d(
                         const float dx = point.x_mm - next.x_mm;
                         const float dy = point.y_mm - next.y_mm;
                         const float dz = point.z_mm - next.z_mm;
-                        if (std::sqrt(dx * dx + dy * dy + dz * dz) > join_limit) {
+                        const float distance_squared = dx * dx + dy * dy + dz * dz;
+                        if (distance_squared > join_limit * join_limit) {
                             continue;
                         }
                         visited[next_cell] = 1;
@@ -685,7 +682,8 @@ std::vector<Component2D> find_depth_components_3d(
                         const auto pixel_position =
                             to_camera_mm(px, py, depth, intrinsics);
                         const auto delta = subtract(pixel_position, sample_position);
-                        if (length(delta) > pixel_support_radius) {
+                        if (squared_length(delta) >
+                            pixel_support_radius * pixel_support_radius) {
                             continue;
                         }
                         bool lies_on_room_plane = false;
