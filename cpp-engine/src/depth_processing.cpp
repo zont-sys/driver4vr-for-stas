@@ -491,6 +491,7 @@ std::vector<Component2D> find_depth_components_3d(
     const SegmentationConfig& config,
     DepthSceneModel& scene_model) {
     constexpr std::size_t sample_step = 4;
+    constexpr std::size_t scene_model_refresh_interval_frames = 9;
     constexpr int neighbour_reach = 2;
     constexpr float base_join_mm = 70.0F;
     constexpr float depth_growth_mm = 6.0F;
@@ -524,6 +525,9 @@ std::vector<Component2D> find_depth_components_3d(
         }
     }
     if (points.size() < 600) {
+        if (scene_model.frames_since_update < scene_model_refresh_interval_frames) {
+            ++scene_model.frames_since_update;
+        }
         return find_depth_components_2d(frame, intrinsics, config);
     }
 
@@ -535,7 +539,7 @@ std::vector<Component2D> find_depth_components_3d(
         !same_camera_intrinsics(scene_model.intrinsics, intrinsics);
     const bool refresh_due =
         dimensions_changed || intrinsics_changed || !scene_model.floor_valid ||
-        scene_model.frames_since_update >= 9;
+        scene_model.frames_since_update >= scene_model_refresh_interval_frames;
     if (refresh_due || !cached_scene_model_is_valid(scene_model, points)) {
         estimate_scene_planes(points, frame.width, frame.height, intrinsics, scene_model);
     }
