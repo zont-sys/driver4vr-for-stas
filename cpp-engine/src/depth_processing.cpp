@@ -372,16 +372,29 @@ bool is_plausible_wall(
     return coverage >= 0.45F;
 }
 
+bool same_camera_intrinsics(
+    const CameraIntrinsics& lhs,
+    const CameraIntrinsics& rhs) noexcept {
+    constexpr float tolerance = 1e-3F;
+    return std::abs(lhs.fx - rhs.fx) <= tolerance &&
+           std::abs(lhs.fy - rhs.fy) <= tolerance &&
+           std::abs(lhs.cx - rhs.cx) <= tolerance &&
+           std::abs(lhs.cy - rhs.cy) <= tolerance;
+}
+
 void estimate_scene_planes(
     const std::vector<SampledPoint>& points,
     std::size_t frame_width,
     std::size_t frame_height,
+    const CameraIntrinsics& intrinsics,
     DepthSceneModel& model) {
     model.planes.clear();
     model.floor_valid = false;
     model.up_normal = {};
     model.frame_width = frame_width;
     model.frame_height = frame_height;
+    model.intrinsics = intrinsics;
+    model.intrinsics_valid = true;
     model.frames_since_update = 0;
 
     std::vector<std::size_t> lower_image_points;
@@ -517,11 +530,14 @@ std::vector<Component2D> find_depth_components_3d(
     const bool dimensions_changed =
         scene_model.frame_width != frame.width ||
         scene_model.frame_height != frame.height;
+    const bool intrinsics_changed =
+        !scene_model.intrinsics_valid ||
+        !same_camera_intrinsics(scene_model.intrinsics, intrinsics);
     const bool refresh_due =
-        dimensions_changed || !scene_model.floor_valid ||
+        dimensions_changed || intrinsics_changed || !scene_model.floor_valid ||
         scene_model.frames_since_update >= 9;
     if (refresh_due || !cached_scene_model_is_valid(scene_model, points)) {
-        estimate_scene_planes(points, frame.width, frame.height, scene_model);
+        estimate_scene_planes(points, frame.width, frame.height, intrinsics, scene_model);
     }
     ++scene_model.frames_since_update;
 
