@@ -114,6 +114,14 @@ DepthTrackingFrame DepthTrackingPipeline::process(
     return result;
 }
 
+bool DepthTrackingPipeline::set_onlykinect_trace_enabled(bool enabled) noexcept {
+    return onlykinect_skeleton_.set_trace_enabled(enabled);
+}
+
+std::string DepthTrackingPipeline::take_onlykinect_trace() {
+    return onlykinect_skeleton_.take_trace();
+}
+
 void DepthTrackingPipeline::reset() noexcept {
     detector_ = DepthAnchorDetector{detection_config_};
     head_filter_.reset();
