@@ -235,3 +235,28 @@ GitHub Actions:
 Две более жёсткие настройки были отклонены по replay: grace 10 кадров дал 709/732, grace 3 кадра с hard-reject — 721/732 против baseline 725/732. Они удерживали устаревшие фрагменты силуэта и ухудшали соответствие OnlyKinect. Принята только soft-preference версия: она восстановила baseline person selection и дала +4 валидных скелета на той же записи. Средний pipeline time в CI составил 8.17 ms против baseline 7.70 ms; это разные CI-запуски, не замер целевого ноутбука, поэтому вывод о регрессии производительности делать нельзя.
 
 Это пространственная непрерывность выбора компонента, а не полноценный multi-person tracker и не постоянный ID человека. Она уменьшает скачки между удалёнными компонентами, но не решает пересечения людей или длительные перекрытия.
+
+## Повторная проверка RANSAC и replay (2026-12-21, commit d7d5e332)
+
+- [x] Регрессионный synthetic test: более доминантная близкая плоская помеха отклоняется как стена, после чего RANSAC продолжает поиск и находит реальную стену помещения.
+- [x] GCC build + CTest: PASS (GitHub Actions run [50702350982](https://github.com/zont-sys/driver4vr-for-stas/actions/runs/50702350982)).
+- [x] Clang build + CTest: PASS.
+- [x] Clang replay: human-detection verification и label validation завершились успешно; диагностический artifact создан.
+- [ ] Archive annotation audit отдельно остаётся красным: в удалённой записи нет `landmarks.csv`. Это отдельная проверка наличия sidecar-разметки, а не ошибка C++ CI.
+
+### Повторные показатели записи (732 кадра)
+
+| Метрика | Значение |
+| --- | ---: |
+| Person detections | 725 / 732 (99,04%) |
+| Head available / observed | 732 / 732 |
+| Два hand proposals | 725 / 732 (99,04%) |
+| Valid OnlyKinect upper-body skeleton | 729 / 732 (99,59%) |
+| Depth anchor detector mean / p50 / p95 / p99 | 3,02 / 2,79 / 4,89 / 5,69 ms |
+| OnlyKinect input conversion mean / p50 / p95 / p99 | 0,020 / 0,018 / 0,025 / 0,032 ms |
+| OnlyKinect detector mean / p50 / p95 / p99 | 1,52 / 1,32 / 2,47 / 2,85 ms |
+| OnlyKinect estimator mean / p50 / p95 / p99 | 3,25 / 1,48 / 8,63 / 9,51 ms |
+| Complete OnlyKinect adapter mean / p50 / p95 / p99 | 4,79 / 3,23 / 10,35 / 11,25 ms |
+| Complete pipeline mean / p50 / p95 / p99 | 7,81 / 6,62 / 13,47 / 15,15 ms |
+
+Это offline replay на GitHub Actions runner, а не измерение на целевом ноутбуке. Эти цифры нельзя напрямую сравнивать с более ранним CI baseline 13,32 ms: runner и условия разных запусков не гарантированно идентичны. Не делать вывод о приросте производительности до повторного замера на одном и том же устройстве/runner. Основной хвост latency сейчас виден в OnlyKinect estimator (p95 8,63 ms); следующий аудит должен выяснить, какие ветви/позы вызывают его разброс, не меняя лимиты подгонки без проверки качества.
