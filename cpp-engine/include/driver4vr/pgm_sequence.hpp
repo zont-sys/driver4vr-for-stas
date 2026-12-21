@@ -12,7 +12,8 @@ namespace driver4vr {
 
 struct RecordedDepthFrameMetadata {
     std::uint64_t frame_index{};
-    std::uint32_t sensor_timestamp_ms{};
+    // Raw Kinect v1 device-clock ticks (60 MHz), not milliseconds.
+    std::uint32_t sensor_timestamp_ticks{};
     std::uint64_t arrival_monotonic_ns{};
 };
 
