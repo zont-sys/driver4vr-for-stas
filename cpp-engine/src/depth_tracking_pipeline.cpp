@@ -151,6 +151,18 @@ DepthTrackingFrame DepthTrackingPipeline::process(
                 observed_hand(skeleton_right, TrackId::RightHand) &&
                 (supports_opposite(fallback_hands.left_hand, skeleton_left, skeleton_right) ||
                  supports_opposite(fallback_hands.right_hand, skeleton_right, skeleton_left));
+            if (result.hand_identity_ambiguous) {
+                // The sources disagree on anatomical identity. Retain only a
+                // bounded prediction; do not expose disputed measurements.
+                const auto prediction_or_lost = [timestamp_ns](const TrackedPoint& fallback) {
+                    if (fallback.state == TrackingState::Predicted && valid_tracked_point(fallback)) {
+                        return fallback;
+                    }
+                    return TrackedPoint{fallback.id, {}, 0.0F, timestamp_ns, TrackingState::Lost};
+                };
+                result.left_hand = prediction_or_lost(fallback_hands.left_hand);
+                result.right_hand = prediction_or_lost(fallback_hands.right_hand);
+            }
         }
     }
 

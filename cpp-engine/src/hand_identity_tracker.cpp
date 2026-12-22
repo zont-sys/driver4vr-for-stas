@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace driver4vr {
@@ -211,9 +212,38 @@ HandTrackingResult HandIdentityTracker::update(
         return miss_both(timestamp_ns, false);
     }
 
+    int cluster_hand = -1;
+    const double margin = config_.ambiguity_margin_m;
+    if (usable_count == 2 && left_active && right_active &&
+        distance(predicted_left, predicted_right) > 2.0 * margin &&
+        distance(unordered_candidates[0].position_m, unordered_candidates[1].position_m) <= margin) {
+        // A tight cluster is a single observation only if both samples
+        // independently favor the same one of two separated tracks.
+        for (std::size_t hand = 0; hand < costs.size(); ++hand) {
+            const Point3f other_prediction = hand == 0 ? predicted_right : predicted_left;
+            const auto clearly_wins = [&](std::size_t i) {
+                return std::isfinite(costs[hand][i]) &&
+                    distance(other_prediction, unordered_candidates[i].position_m) -
+                        costs[hand][i] > margin;
+            };
+            if (clearly_wins(0) && clearly_wins(1)) {
+                cluster_hand = static_cast<int>(hand);
+                break;
+            }
+        }
+    }
+
     const double direct_cost = costs[0][0] + costs[1][1];
     const double swap_cost = costs[0][1] + costs[1][0];
-    if (std::isfinite(direct_cost) || std::isfinite(swap_cost)) {
+    if (cluster_hand >= 0) {
+        const auto hand = static_cast<std::size_t>(cluster_hand);
+        const auto key = [&](std::size_t i) {
+            const auto& candidate = unordered_candidates[i];
+            const auto& point = candidate.position_m;
+            return std::tuple{costs[hand][i], -candidate.confidence, point.x, point.y, point.z};
+        };
+        assignment[hand] = key(0) <= key(1) ? 0 : 1;
+    } else if (std::isfinite(direct_cost) || std::isfinite(swap_cost)) {
         // Preserve the full-pair rule: don't downgrade a tied pairing to a single match.
         if (std::abs(direct_cost - swap_cost) <= config_.ambiguity_margin_m) {
             ambiguous = true;

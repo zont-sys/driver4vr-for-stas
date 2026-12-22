@@ -789,6 +789,55 @@ int main() {
                 rejected.identity_ambiguous == empty.identity_ambiguous,
                 "two subthreshold candidates must behave like an empty frame");
 
+        // Two detections of one small 3D region cannot establish two hands.
+        const auto close_detection = [](float x, float z = 1.5F) {
+            AnchorCandidate result;
+            result.position_m = {x, 0.0F, z};
+            result.confidence = 0.9F;
+            return result;
+        };
+        for (const bool left : {false, true}) {
+            for (const bool reverse : {false, true}) {
+                HandIdentityTracker close_cluster;
+                close_cluster.calibrate({-0.30F, 0.0F, 1.5F}, {0.30F, 0.0F, 1.5F},
+                                        2'000'000'000ULL);
+                const auto near = close_detection(left ? -0.07F : 0.07F);
+                const auto far = close_detection(left ? -0.04F : 0.04F);
+                const auto tracked = close_cluster.update(
+                    reverse ? std::vector{far, near} : std::vector{near, far}, 2'033'000'000ULL);
+                const auto& seen = left ? tracked.left_hand : tracked.right_hand;
+                const auto& hidden = left ? tracked.right_hand : tracked.left_hand;
+                require(seen.state == TrackingState::Observed &&
+                        hidden.state == TrackingState::Predicted && !tracked.identity_ambiguous,
+                        "a merged 3D cluster must update only its unambiguous hand");
+            }
+        }
+
+        // Two clearly matched trajectories must still update as they get close.
+        HandIdentityTracker close_tracks;
+        close_tracks.calibrate({-0.15F, 0.0F, 1.5F}, {0.15F, 0.0F, 1.5F},
+                               2'000'000'000ULL);
+        TimestampNs close_time = 2'000'000'000ULL;
+        for (const float x : {0.105F, 0.060F, 0.015F}) {
+            close_time += 33'000'000ULL;
+            const auto tracked = close_tracks.update({close_detection(-x), close_detection(x)},
+                                                    close_time);
+            require(tracked.left_hand.state == TrackingState::Observed &&
+                    tracked.right_hand.state == TrackingState::Observed &&
+                    !tracked.identity_ambiguous,
+                    "two independently matched hands must survive a close approach");
+        }
+
+        HandIdentityTracker distinct_depths;
+        const auto first_depth = close_detection(-0.01F, 1.42F);
+        const auto second_depth = close_detection(0.01F, 1.58F);
+        distinct_depths.calibrate(first_depth.position_m, second_depth.position_m, 2'000'000'000ULL);
+        const auto depth_pair = distinct_depths.update({second_depth, first_depth}, 2'033'000'000ULL);
+        require(depth_pair.left_hand.state == TrackingState::Observed &&
+                depth_pair.right_hand.state == TrackingState::Observed &&
+                !depth_pair.identity_ambiguous,
+                "same-screen hands separated in depth must remain independent");
+
         HandIdentityTracker overlapping(partial_config);
         overlapping.calibrate(candidate(-0.25F).position_m, candidate(0.25F).position_m,
                               2'000'000'000ULL);
@@ -976,10 +1025,24 @@ int main() {
         hidden_geometry.z += 1.0F;
         fusion_pipeline.calibrate_hands(image_left, hidden_geometry, fusion_timestamp - 1);
         const auto conflict = fusion_pipeline.process(fusion_scene, fusion_intrinsics, fusion_timestamp);
-        require(conflict.left_hand.state == TrackingState::Observed &&
-                conflict.right_hand.state == TrackingState::Observed &&
-                conflict.left_hand.position_m.x < 0.0F && conflict.right_hand.position_m.x < 0.0F,
-                "fixture must produce both fused labels on the same image side");
+        require(conflict.upper_body.anatomical_sides_valid &&
+                conflict.upper_body.left_hand.point.state == TrackingState::Observed &&
+                conflict.upper_body.right_hand.point.state == TrackingState::Observed,
+                "synthetic conflict must include two fresh skeleton observations");
+        require(conflict.left_hand.id == TrackId::LeftHand &&
+                conflict.left_hand.timestamp_ns == fusion_timestamp &&
+                conflict.left_hand.state == TrackingState::Lost &&
+                conflict.left_hand.position_confidence == 0.0F &&
+                valid_tracked_point(conflict.left_hand),
+                "a disputed fresh hand measurement must not be published");
+        require(conflict.right_hand.id == TrackId::RightHand &&
+                conflict.right_hand.timestamp_ns == fusion_timestamp &&
+                conflict.right_hand.state == TrackingState::Predicted &&
+                valid_tracked_point(conflict.right_hand) &&
+                std::abs(conflict.right_hand.position_m.x - hidden_geometry.x) < 1e-6F &&
+                std::abs(conflict.right_hand.position_m.y - hidden_geometry.y) < 1e-6F &&
+                std::abs(conflict.right_hand.position_m.z - hidden_geometry.z) < 1e-6F,
+                "retain only the existing bounded prediction for the other hand");
         require(conflict.hand_identity_ambiguous,
                 "fusing independently observed hands must not hide an opposing-side conflict");
         require(conflict.head.position.id == TrackId::Head &&
