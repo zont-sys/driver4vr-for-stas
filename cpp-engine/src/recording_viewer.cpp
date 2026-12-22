@@ -1,4 +1,5 @@
 #include "driver4vr/camera_calibration.hpp"
+#include "driver4vr/csv_row.hpp"
 #include "driver4vr/depth_tracking_pipeline.hpp"
 #include "driver4vr/pgm_sequence.hpp"
 
@@ -20,6 +21,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -120,6 +122,85 @@ void write_hand_columns(std::ostream& output,
            << ',' << hand.confidence;
 }
 
+class ReportStage {
+public:
+    ReportStage(const std::filesystem::path& output, bool with_trace)
+        : directory_(output / ".driver4vr-report-stage") {
+        const auto add = [&](const char* name) {
+            files_.push_back(File{directory_ / name, output / name,
+                                  directory_ / (std::string("backup-") + name)});
+        };
+        add("frame-report.csv");
+        add("summary.md");
+        if (with_trace) add("onlykinect-trace.jsonl");
+        if (!std::filesystem::create_directory(directory_)) {
+            throw std::runtime_error("Report staging directory already exists: " + directory_.string());
+        }
+    }
+
+    ReportStage(const ReportStage&) = delete;
+    ReportStage& operator=(const ReportStage&) = delete;
+    ~ReportStage() {
+        if (preserve_) return;
+        std::error_code ignored;
+        for (const auto& file : files_) {
+            std::filesystem::remove(file.staged, ignored);
+            if (file.backed_up) std::filesystem::remove(file.backup, ignored);
+        }
+        std::filesystem::remove(directory_, ignored);
+    }
+
+    const std::filesystem::path& directory() const noexcept { return directory_; }
+
+    void publish() {
+        namespace fs = std::filesystem;
+        // Preflight all destinations before replacing any files.
+        for (auto& file : files_) {
+            const auto current = fs::symlink_status(file.destination);
+            if (fs::exists(current) && !fs::is_regular_file(current)) {
+                throw std::runtime_error("Cannot replace non-regular report file: " +
+                                         file.destination.string());
+            }
+            file.had_destination = fs::exists(current);
+        }
+        try {
+            for (auto& file : files_) {
+                if (file.had_destination) {
+                    fs::rename(file.destination, file.backup);
+                    file.backed_up = true;
+                }
+                fs::rename(file.staged, file.destination);
+                file.installed = true;
+            }
+        } catch (const fs::filesystem_error& error) {
+            for (auto file = files_.rbegin(); file != files_.rend(); ++file) {
+                std::error_code ec;
+                if (file->installed) fs::remove(file->destination, ec);
+                if (!ec && file->backed_up) fs::rename(file->backup, file->destination, ec);
+                if (ec) preserve_ = true;
+            }
+            if (preserve_) {
+                throw std::runtime_error(std::string(error.what()) +
+                    "; report rollback incomplete, staged files preserved in " + directory_.string());
+            }
+            throw;
+        }
+    }
+
+private:
+    struct File {
+        std::filesystem::path staged;
+        std::filesystem::path destination;
+        std::filesystem::path backup;
+        bool had_destination{};
+        bool backed_up{};
+        bool installed{};
+    };
+    std::filesystem::path directory_;
+    std::vector<File> files_;
+    bool preserve_{};
+};
+
 ReportStats export_full_report(
     const std::filesystem::path& recording_directory,
     const std::filesystem::path& reports_root,
@@ -130,9 +211,10 @@ ReportStats export_full_report(
 
     const auto output_directory = reports_root / sequence.directory().filename();
     std::filesystem::create_directories(output_directory);
-    const auto csv_path = output_directory / "frame-report.csv";
-    const auto summary_path = output_directory / "summary.md";
-    const auto trace_path = output_directory / "onlykinect-trace.jsonl";
+    ReportStage stage(output_directory, onlykinect_trace);
+    const auto csv_path = stage.directory() / "frame-report.csv";
+    const auto summary_path = stage.directory() / "summary.md";
+    const auto trace_path = stage.directory() / "onlykinect-trace.jsonl";
 
     std::ofstream trace;
     if (onlykinect_trace) {
@@ -248,7 +330,7 @@ ReportStats export_full_report(
         stats.onlykinect_total_ms_total += result.onlykinect_total_ms;
         stats.pipeline_total_ms_total += result.pipeline_total_ms;
 
-        csv << stats.frames << ',' << filename << ',';
+        csv << stats.frames << ',' << driver4vr::csv_field(filename) << ',';
         if (metadata) {
             csv << metadata->frame_index << ',' << metadata->sensor_timestamp_ticks
                 << ',' << metadata->arrival_monotonic_ns;
@@ -435,7 +517,9 @@ ReportStats export_full_report(
         throw std::runtime_error("Failed while writing report summary: " + summary_path.string());
     }
 
-    std::cout << "Full report exported:\n  " << csv_path << "\n  " << summary_path << '\n';
+    stage.publish();
+    std::cout << "Full report exported:\n  " << output_directory / csv_path.filename()
+              << "\n  " << output_directory / summary_path.filename() << '\n';
     return stats;
 }
 
@@ -778,28 +862,22 @@ private:
         std::string line;
         const std::string expected_header =
             "frame_number,filename,yaw_deg,pitch_deg,roll_deg";
-        if (!std::getline(input, line) || line != expected_header) {
+        if (std::getline(input, line) && !line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (!input || line != expected_header) {
             throw std::runtime_error("Unsupported head pose CSV header: " + head_pose_file_.string());
         }
         std::size_t line_number = 1U;
         while (std::getline(input, line)) {
             ++line_number;
             if (line.empty()) continue;
-            std::vector<std::string> fields;
-            std::size_t start = 0U;
-            while (true) {
-                const auto comma = line.find(',', start);
-                if (comma == std::string::npos) {
-                    fields.push_back(line.substr(start));
-                    break;
-                }
-                fields.push_back(line.substr(start, comma - start));
-                start = comma + 1U;
-            }
-            if (fields.size() != 5U) {
+            const auto row = driver4vr::parse_csv_row(line);
+            if (!row || row->size() != 5U) {
                 throw std::runtime_error("Malformed head pose row at line " +
                                          std::to_string(line_number));
             }
+            const auto& fields = *row;
             HeadPoseAnnotation pose;
             try {
                 pose.frame_number = static_cast<std::size_t>(std::stoull(fields[0]));
@@ -878,7 +956,7 @@ private:
         output << std::fixed << std::setprecision(2);
         for (const auto& entry : head_pose_annotations_) {
             const auto& pose = entry.second;
-            output << pose.frame_number << ',' << pose.filename << ','
+            output << pose.frame_number << ',' << driver4vr::csv_field(pose.filename) << ','
                    << pose.yaw_deg << ',' << pose.pitch_deg << ','
                    << pose.roll_deg << '\n';
         }
@@ -910,7 +988,10 @@ private:
         std::string line;
         const std::string expected_header =
             "frame_number,filename,landmark,visibility,x_px,y_px,depth_mm,x_m,y_m,z_m";
-        if (!std::getline(input, line) || line != expected_header) {
+        if (std::getline(input, line) && !line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (!input || line != expected_header) {
             throw std::runtime_error("Unsupported landmark annotation CSV header: " +
                                      annotation_file_.string());
         }
@@ -920,21 +1001,12 @@ private:
             if (line.empty()) {
                 continue;
             }
-            std::vector<std::string> fields;
-            std::size_t field_start = 0U;
-            while (true) {
-                const auto comma = line.find(',', field_start);
-                if (comma == std::string::npos) {
-                    fields.push_back(line.substr(field_start));
-                    break;
-                }
-                fields.push_back(line.substr(field_start, comma - field_start));
-                field_start = comma + 1U;
-            }
-            if (fields.size() != 10U) {
+            const auto row = driver4vr::parse_csv_row(line);
+            if (!row || row->size() != 10U) {
                 throw std::runtime_error("Malformed landmark row at line " +
                                          std::to_string(line_number));
             }
+            const auto& fields = *row;
             LandmarkAnnotation annotation;
             try {
                 annotation.frame_number = static_cast<std::size_t>(std::stoull(fields[0]));
@@ -996,8 +1068,8 @@ private:
         output << std::fixed << std::setprecision(3);
         for (const auto& entry : annotations_) {
             const auto& annotation = entry.second;
-            output << annotation.frame_number << ',' << annotation.filename << ','
-                   << annotation.landmark << ','
+            output << annotation.frame_number << ',' << driver4vr::csv_field(annotation.filename) << ','
+                   << driver4vr::csv_field(annotation.landmark) << ','
                    << (annotation.visible ? "visible" : "occluded") << ',';
             if (annotation.visible) {
                 output << annotation.x_px << ',' << annotation.y_px << ',';

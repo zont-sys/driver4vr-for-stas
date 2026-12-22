@@ -100,6 +100,27 @@ TrackedPoint TemporalPointTracker::make_output(
     return TrackedPoint{id_, position, confidence, timestamp, state};
 }
 
+bool TemporalPointTracker::passes_position_gate(
+    Point3f measurement_m, TimestampNs timestamp_ns) const noexcept {
+    if (has_timestamp_ && timestamp_ns <= last_update_ns_) {
+        return false;
+    }
+    if (!initialized_ || last_state_ == TrackingState::Lost ||
+        timestamp_ns - last_observed_ns_ > config_.max_prediction_ns) {
+        return true;
+    }
+
+    const double dt_update = static_cast<double>(timestamp_ns - last_update_ns_) /
+                             nanoseconds_per_second;
+    const double dt_observed = static_cast<double>(timestamp_ns - last_observed_ns_) /
+                               nanoseconds_per_second;
+    const Point3f gate_prior = reacquiring_ ? reacquisition_target_ :
+        add(last_output_position_, scale(velocity_mps_, dt_update));
+    const double gate_distance = config_.outlier_gate_m +
+                                 config_.max_speed_mps * dt_observed;
+    return !(magnitude(subtract(measurement_m, gate_prior)) > gate_distance);
+}
+
 TrackedPoint TemporalPointTracker::update(
     Point3f measurement_m, float confidence, TimestampNs timestamp_ns) {
     validate_timestamp(timestamp_ns);
@@ -149,12 +170,12 @@ TrackedPoint TemporalPointTracker::update(
             last_observed_position_ = last_output_position_;
             reacquisition_target_ = measurement_m;
             reacquiring_ = true;
-            last_observed_confidence_ = confidence;
+            last_observed_confidence_ = confidence * 0.75F;
             last_observed_ns_ = timestamp_ns;
             last_update_ns_ = timestamp_ns;
             has_timestamp_ = true;
             last_state_ = TrackingState::Observed;
-            return make_output(last_output_position_, confidence * 0.75F,
+            return make_output(last_output_position_, last_observed_confidence_,
                                timestamp_ns, TrackingState::Observed);
         }
 
@@ -185,10 +206,7 @@ TrackedPoint TemporalPointTracker::update(
 
     const Point3f predicted_prior = add(
         last_output_position_, scale(velocity_mps_, dt_update));
-    const double gate_distance = config_.outlier_gate_m +
-                                 config_.max_speed_mps * dt_observed;
-    const Point3f gate_prior = reacquiring_ ? reacquisition_target_ : predicted_prior;
-    if (magnitude(subtract(measurement_m, gate_prior)) > gate_distance) {
+    if (!passes_position_gate(measurement_m, timestamp_ns)) {
         return miss_after_timestamp_validation(timestamp_ns);
     }
 

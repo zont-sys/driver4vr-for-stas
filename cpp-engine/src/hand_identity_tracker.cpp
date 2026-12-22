@@ -185,13 +185,15 @@ HandTrackingResult HandIdentityTracker::update(
     bool ambiguous = false;
 
     const double no_match = std::numeric_limits<double>::infinity();
-    const auto gated_distance = [no_match](bool is_active, Point3f prediction,
-                                          double gate, Point3f candidate) {
+    const auto gated_distance = [no_match, timestamp_ns](
+        const TemporalPointTracker& filter, bool is_active, Point3f prediction,
+        double gate, Point3f candidate) {
         if (!is_active) {
             return no_match;
         }
         const double separation = distance(prediction, candidate);
-        return separation <= gate ? separation : no_match;
+        return separation <= gate && filter.passes_position_gate(candidate, timestamp_ns)
+            ? separation : no_match;
     };
     std::array<std::array<double, 2>, 2> costs{{
         {no_match, no_match}, {no_match, no_match}
@@ -204,8 +206,8 @@ HandTrackingResult HandIdentityTracker::update(
         }
         ++usable_count;
         const auto candidate = unordered_candidates[i].position_m;
-        costs[0][i] = gated_distance(left_active, predicted_left, gate_left, candidate);
-        costs[1][i] = gated_distance(right_active, predicted_right, gate_right, candidate);
+        costs[0][i] = gated_distance(left_filter_, left_active, predicted_left, gate_left, candidate);
+        costs[1][i] = gated_distance(right_filter_, right_active, predicted_right, gate_right, candidate);
     }
 
     if (usable_count == 0) {

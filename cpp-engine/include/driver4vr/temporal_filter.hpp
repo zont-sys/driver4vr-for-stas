@@ -34,6 +34,9 @@ public:
     [[nodiscard]] TrackId id() const noexcept { return id_; }
 
 private:
+    friend class HandIdentityTracker;
+
+    [[nodiscard]] bool passes_position_gate(Point3f measurement_m, TimestampNs timestamp_ns) const noexcept;
     [[nodiscard]] Point3f prediction_at_horizon() const noexcept;
     void validate_timestamp(TimestampNs timestamp_ns) const;
     [[nodiscard]] TrackedPoint miss_after_timestamp_validation(TimestampNs timestamp_ns);

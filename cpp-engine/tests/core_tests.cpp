@@ -1,4 +1,5 @@
 #include "driver4vr/camera_calibration.hpp"
+#include "driver4vr/csv_row.hpp"
 #include "driver4vr/depth_anchor_detector.hpp"
 #include "driver4vr/depth_tracking_pipeline.hpp"
 #include "driver4vr/hand_identity_tracker.hpp"
@@ -571,6 +572,25 @@ int main() {
             require(reported_metadata_io_error, "metadata I/O error must not look like missing metadata");
         }
 
+        const std::string filename_with_punctuation = "sample, \"turn\".pgm";
+        const auto quoted_name = csv_field(filename_with_punctuation);
+        require(csv_field("plain.pgm") == "plain.pgm" &&
+                quoted_name == "\"sample, \"\"turn\"\".pgm\"",
+                "CSV must preserve ordinary fields and quote commas and quotes");
+        const auto csv_round_trip = parse_csv_row("1," + quoted_name + ",occluded,,\r");
+        require(csv_round_trip && *csv_round_trip == std::vector<std::string>{
+                    "1", filename_with_punctuation, "occluded", "", ""},
+                "CSV reader must round-trip filename and trailing empty fields");
+        require(!parse_csv_row("1,\"broken") && !parse_csv_row("1,\"x\"junk"),
+                "CSV reader must reject malformed quotes");
+        bool rejected_multiline_name = false;
+        try {
+            (void)csv_field("two\nlines.pgm");
+        } catch (const std::invalid_argument&) {
+            rejected_multiline_name = true;
+        }
+        require(rejected_multiline_name, "multiline filenames must be rejected explicitly");
+
         const auto bad_sequence_dir = sequence_dir / "bad_dimensions";
         std::filesystem::create_directories(bad_sequence_dir);
         write_pgm(bad_sequence_dir / "frame_0001.pgm", 2, 2, {1000, 1000, 1000, 1000});
@@ -788,6 +808,34 @@ int main() {
                 rejected.right_hand.state == empty.right_hand.state &&
                 rejected.identity_ambiguous == empty.identity_ambiguous,
                 "two subthreshold candidates must behave like an empty frame");
+
+        const auto preserve_temporal_match = [&](std::vector<AnchorCandidate> detections) {
+            HandIdentityTracker tracker;
+            tracker.calibrate(candidate(-0.30F).position_m, candidate(0.30F).position_m,
+                              2'000'000'000ULL);
+            return tracker.update(detections, 2'033'000'000ULL);
+        };
+        const auto valid_right = candidate(0.11F);
+        const auto outlier = candidate(0.72F);
+        const auto lone = preserve_temporal_match({valid_right});
+        require(lone.right_hand.state == TrackingState::Observed,
+                "control: right-only temporal match");
+        for (const bool reverse : {false, true}) {
+            const auto pair = preserve_temporal_match(reverse ? std::vector{outlier, valid_right}
+                                                             : std::vector{valid_right, outlier});
+            require(pair.left_hand.state == TrackingState::Predicted &&
+                    pair.right_hand.state == TrackingState::Observed &&
+                    std::abs(pair.right_hand.position_m.x - lone.right_hand.position_m.x) < 1e-6F,
+                    "temporally rejected full assignment must keep a usable single observation");
+        }
+        const auto rejected_pair = preserve_temporal_match({candidate(-0.75F), candidate(0.75F)});
+        const auto missing_pair = preserve_temporal_match({});
+        require(rejected_pair.left_hand.state == missing_pair.left_hand.state &&
+                rejected_pair.right_hand.state == missing_pair.right_hand.state &&
+                rejected_pair.left_hand.position_confidence == missing_pair.left_hand.position_confidence &&
+                rejected_pair.right_hand.position_confidence == missing_pair.right_hand.position_confidence &&
+                rejected_pair.identity_ambiguous && !missing_pair.identity_ambiguous,
+                "temporal outliers must not update either filter");
 
         // Two detections of one small 3D region cannot establish two hands.
         const auto close_detection = [](float x, float z = 1.5F) {
@@ -1101,6 +1149,21 @@ int main() {
         temporal_config.min_cutoff_hz = 1.0;
         temporal_config.beta = 0.02;
         temporal_config.max_prediction_ns = 200'000'000ULL;
+        TemporalPointTracker penalty(TrackId::Head);
+        (void)penalty.update({0, 0, 1.5F}, 1.0F, 1'000'000'000ULL);
+        const auto restored = penalty.update({1, 0, 1.5F}, 0.8F, 1'300'000'000ULL);
+        const auto skipped = penalty.miss(1'316'000'000ULL);
+        require(restored.state == TrackingState::Observed &&
+                skipped.state == TrackingState::Predicted &&
+                std::abs(restored.position_confidence - 0.6F) < 1e-6F &&
+                skipped.position_confidence < restored.position_confidence,
+                "missing frame must decay the published reacquisition confidence");
+        const auto initialized_again = penalty.update({2, 0, 1.5F}, 0.8F, 1'950'000'000ULL);
+        require(initialized_again.state == TrackingState::Observed &&
+                initialized_again.position_m.x == 2.0F &&
+                initialized_again.position_confidence == 0.8F,
+                "reinitialization after a long gap must accept a fresh measurement at full confidence");
+
         TemporalPointTracker sparse_timing(TrackId::Head, temporal_config);
         TemporalPointTracker explicit_loss(TrackId::Head, temporal_config);
         for (auto* tracker : {&sparse_timing, &explicit_loss}) {
