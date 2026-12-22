@@ -696,6 +696,46 @@ int main() {
                 }
             }
         }
+        // A detection the temporal filter cannot accept must not compete for a hand ID.
+        auto confidence_config = partial_config;
+        confidence_config.temporal.min_measurement_confidence = 0.60F;
+        const auto track_once = [&](std::vector<AnchorCandidate> detections) {
+            HandIdentityTracker tracker(confidence_config);
+            tracker.calibrate(candidate(-0.25F).position_m, candidate(0.25F).position_m,
+                              2'000'000'000ULL);
+            return tracker.update(detections, 2'033'000'000ULL);
+        };
+        for (const bool left : {false, true}) {
+            auto weak = candidate(left ? -0.25F : 0.25F);
+            weak.confidence = 0.45F;
+            auto strong = candidate(left ? -0.18F : 0.18F);
+            // The threshold is inclusive, matching the temporal filter.
+            strong.confidence = confidence_config.temporal.min_measurement_confidence;
+            const auto control = track_once({strong});
+            const auto& expected = left ? control.left_hand : control.right_hand;
+            require(expected.state == TrackingState::Observed && !control.identity_ambiguous,
+                    "an isolated detection at the confidence threshold must be observed");
+            for (const bool weak_first : {false, true}) {
+                const auto mixed = track_once(weak_first ? std::vector{weak, strong}
+                                                         : std::vector{strong, weak});
+                const auto& seen = left ? mixed.left_hand : mixed.right_hand;
+                const auto& hidden = left ? mixed.right_hand : mixed.left_hand;
+                require(seen.state == TrackingState::Observed && seen.id == expected.id &&
+                        std::abs(seen.position_m.x - expected.position_m.x) < 1e-6F &&
+                        hidden.state == TrackingState::Predicted && !mixed.identity_ambiguous,
+                        "a subthreshold candidate must not steal or obscure a valid hand");
+            }
+        }
+        auto weak_left = candidate(-0.25F);
+        auto weak_right = candidate(0.25F);
+        weak_left.confidence = weak_right.confidence = 0.45F;
+        const auto empty = track_once({});
+        const auto rejected = track_once({weak_left, weak_right});
+        require(rejected.left_hand.state == empty.left_hand.state &&
+                rejected.right_hand.state == empty.right_hand.state &&
+                rejected.identity_ambiguous == empty.identity_ambiguous,
+                "two subthreshold candidates must behave like an empty frame");
+
         HandIdentityTracker overlapping(partial_config);
         overlapping.calibrate(candidate(-0.25F).position_m, candidate(0.25F).position_m,
                               2'000'000'000ULL);

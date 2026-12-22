@@ -195,10 +195,20 @@ HandTrackingResult HandIdentityTracker::update(
     std::array<std::array<double, 2>, 2> costs{{
         {no_match, no_match}, {no_match, no_match}
     }};
+    std::size_t usable_count = 0;
     for (std::size_t i = 0; i < unordered_candidates.size(); ++i) {
+        // Observations the temporal filter would reject must not compete for an ID.
+        if (unordered_candidates[i].confidence < config_.temporal.min_measurement_confidence) {
+            continue;
+        }
+        ++usable_count;
         const auto candidate = unordered_candidates[i].position_m;
         costs[0][i] = gated_distance(left_active, predicted_left, gate_left, candidate);
         costs[1][i] = gated_distance(right_active, predicted_right, gate_right, candidate);
+    }
+
+    if (usable_count == 0) {
+        return miss_both(timestamp_ns, false);
     }
 
     const double direct_cost = costs[0][0] + costs[1][1];
@@ -236,7 +246,7 @@ HandTrackingResult HandIdentityTracker::update(
         if (unique_match) {
             assignment[best_hand] = best_candidate;
         }
-        ambiguous = !unique_match || unordered_candidates.size() == 2;
+        ambiguous = !unique_match || usable_count == 2;
     }
 
     HandTrackingResult result;
