@@ -140,9 +140,12 @@ Keyboard controls:
 - R: restart from frame one (the temporal pipeline is reset too).
 - + / -: increase / decrease playback speed.
 - O: toggle the detection overlay.
+- D: show/hide raw hand candidates when anatomical IDs are usable.
 - A: enter / leave landmark annotation mode (playback pauses on entry).
 - E: replay the entire recording and export a complete report.
 - Q / Esc: quit.
+
+In the tracking overlay, `L/R OBS` marks a directly observed hand and `L/R PRED` marks a predicted hand. A lost hand gets no marker. If anatomical IDs are unavailable or uncertain, only neutral `RAW H1/H2` proposals are shown; they are not left/right assignments.
 
 ### Manual head and hand landmark annotation
 

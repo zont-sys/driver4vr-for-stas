@@ -670,6 +670,9 @@ public:
             } else if (key == 'o' || key == 'O') {
                 show_overlay_ = !show_overlay_;
                 dirty = true;
+            } else if (key == 'd' || key == 'D') {
+                show_raw_hands_ = !show_raw_hands_;
+                dirty = true;
             } else if (key == 'a' || key == 'A') {
                 annotation_mode_ = !annotation_mode_;
                 if (annotation_mode_) {
@@ -1274,21 +1277,15 @@ private:
         bone(skeleton.spine_shoulder, skeleton.neck, torso_color);
         bone(skeleton.head, skeleton.neck, torso_color);
 
-        // Left arm: shoulder -> elbow -> wrist -> palm -> hand tip.
+        // Leave palm markers to the final tracking result.
         bone(skeleton.spine_shoulder, skeleton.left_shoulder, left_color);
         bone(skeleton.left_shoulder, skeleton.left_elbow, left_color);
         bone(skeleton.left_elbow, skeleton.left_wrist, left_color);
-        bone(skeleton.left_wrist, skeleton.left_hand, left_color);
-        bone(skeleton.left_hand, skeleton.left_hand_tip, left_color);
-        bone(skeleton.left_hand, skeleton.left_thumb, left_color);
 
         // Right arm.
         bone(skeleton.spine_shoulder, skeleton.right_shoulder, right_color);
         bone(skeleton.right_shoulder, skeleton.right_elbow, right_color);
         bone(skeleton.right_elbow, skeleton.right_wrist, right_color);
-        bone(skeleton.right_wrist, skeleton.right_hand, right_color);
-        bone(skeleton.right_hand, skeleton.right_hand_tip, right_color);
-        bone(skeleton.right_hand, skeleton.right_thumb, right_color);
 
         joint(skeleton.spine_base, "SPINE", torso_color);
         joint(skeleton.spine_shoulder, "CHEST", torso_color);
@@ -1296,11 +1293,20 @@ private:
         joint(skeleton.left_shoulder, "L-SHOULDER", left_color);
         joint(skeleton.left_elbow, "L-ELBOW", left_color);
         joint(skeleton.left_wrist, "L-WRIST", left_color);
-        joint(skeleton.left_hand, "L-HAND", left_color);
         joint(skeleton.right_shoulder, "R-SHOULDER", right_color);
         joint(skeleton.right_elbow, "R-ELBOW", right_color);
         joint(skeleton.right_wrist, "R-WRIST", right_color);
-        joint(skeleton.right_hand, "R-HAND", right_color);
+    }
+
+    bool can_label_hands() const noexcept {
+        return tracking_output_.hand_identity_available && !tracking_output_.hand_identity_ambiguous;
+    }
+
+    std::string hand_status() const {
+        if (!tracking_output_.hand_identity_available) return "Hands: IDs unavailable";
+        if (tracking_output_.hand_identity_ambiguous) return "Hands: IDs uncertain";
+        return std::string("L: ") + driver4vr::to_string(tracking_output_.left_hand.state) +
+               "  R: " + driver4vr::to_string(tracking_output_.right_hand.state);
     }
 
     void draw_tracking_overlay(cv::Mat& image) const {
@@ -1343,19 +1349,41 @@ private:
             }
         }
 
-        for (std::size_t i = 0; i < tracking_output_.hand_candidates.size(); ++i) {
-            const auto& hand = tracking_output_.hand_candidates[i];
-            const cv::Point center(
-                static_cast<int>(std::lround(hand.center_x_px)),
-                static_cast<int>(std::lround(hand.center_y_px)));
-            cv::circle(image, center, 8, cv::Scalar(0, 255, 255), 2, cv::LINE_AA);
-            cv::putText(image, "H" + std::to_string(i + 1U),
-                        center + cv::Point(10, -8),
-                        cv::FONT_HERSHEY_SIMPLEX, 0.5,
-                        cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
-        }
-
         draw_upper_body_skeleton(image);
+        if (show_raw_hands_ || !can_label_hands()) {
+            const cv::Scalar raw(185, 185, 185);
+            for (std::size_t i = 0; i < tracking_output_.hand_candidates.size(); ++i) {
+                const auto& hand = tracking_output_.hand_candidates[i];
+                const cv::Point center(static_cast<int>(std::lround(hand.center_x_px)),
+                                       static_cast<int>(std::lround(hand.center_y_px)));
+                cv::circle(image, center, 5, raw, 1, cv::LINE_AA);
+                cv::putText(image, "RAW H" + std::to_string(i + 1U), center + cv::Point(8, 11),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.41, raw, 1, cv::LINE_AA);
+            }
+        }
+        if (!can_label_hands()) return;
+
+        const auto draw_hand = [&](const driver4vr::TrackedPoint& hand, const char* side,
+                                   const cv::Scalar& color) {
+            if (!driver4vr::valid_tracked_point(hand)) return;
+            const auto center = project_joint(hand, image.size());
+            if (!center) return;
+            const bool observed = hand.state == driver4vr::TrackingState::Observed;
+            const std::string label = std::string(side) + (observed ? " OBS" : " PRED");
+            cv::circle(image, *center, 9, cv::Scalar(0, 0, 0), 3, cv::LINE_AA);
+            cv::circle(image, *center, 9, color, 1, cv::LINE_AA);
+            if (observed) cv::circle(image, *center, 4, color, cv::FILLED, cv::LINE_AA);
+
+            const auto size = cv::getTextSize(label, cv::FONT_HERSHEY_SIMPLEX, 0.45, 1, nullptr);
+            const cv::Point text(
+                std::clamp(center->x + 12, 0, std::max(0, image.cols - size.width - 3)),
+                std::clamp(center->y - 10, std::min(size.height, image.rows - 1), image.rows - 1));
+            cv::putText(image, label, text, cv::FONT_HERSHEY_SIMPLEX, 0.45,
+                        cv::Scalar(0, 0, 0), 3, cv::LINE_AA);
+            cv::putText(image, label, text, cv::FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv::LINE_AA);
+        };
+        draw_hand(tracking_output_.left_hand, "L", cv::Scalar(255, 215, 65));
+        draw_hand(tracking_output_.right_hand, "R", cv::Scalar(75, 135, 255));
     }
 
     void render_frame() {
@@ -1403,15 +1431,13 @@ private:
               << "   Joints: " << tracking_output_.upper_body.tracked_joints
               << " tracked / " << tracking_output_.upper_body.inferred_joints << " inferred"
               << "   CPU " << std::fixed << std::setprecision(1)
-              << tracking_output_.onlykinect_average_frame_ms << " ms"
-              << "   Hands: " << tracking_output_.hand_candidates.size()
-              << " proposals";
+              << tracking_output_.onlykinect_average_frame_ms << " ms";
         cv::putText(color, line2.str(), cv::Point(10, 44),
                     cv::FONT_HERSHEY_SIMPLEX, 0.40,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
 
         std::ostringstream line3;
-        line3 << "Body size (mm): ";
+        line3 << hand_status() << " | Body (mm): ";
         if (tracking_output_.body_found && tracking_output_.body_size_valid) {
             line3 << std::fixed << std::setprecision(0)
                   << tracking_output_.body_width_mm << " x "
@@ -1457,7 +1483,7 @@ private:
         }
 
         cv::putText(color,
-                    "OnlyKinect upper-body skeleton | A annotate | H head | L left | T right | TAB side | E report | Q quit",
+                    "O overlay | D raw hands | A annotate | H head | L left | T right | TAB side | E report | Q quit",
                     cv::Point(10, color.rows - 12),
                     cv::FONT_HERSHEY_SIMPLEX, 0.31,
                     cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
@@ -1476,6 +1502,7 @@ private:
     driver4vr::TimestampNs latest_timestamp_ns_{0};
     bool playing_{true};
     bool show_overlay_{true};
+    bool show_raw_hands_{false};
     double speed_{1.0};
     std::string status_message_;
     std::filesystem::path annotation_file_;
