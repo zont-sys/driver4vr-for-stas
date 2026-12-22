@@ -46,6 +46,7 @@ struct SegmentationConfig {
     std::size_t max_area{100000};
     // Prevent gradual room/floor depth gradients from chaining into one component.
     std::uint16_t max_component_depth_span_mm{650}; // fallback for small synthetic / non-Kinect frames
+    bool robust_3d_sampling{false}; // recover isolated bad seeds without changing raw depth
 };
 [[nodiscard]] std::vector<Component2D> find_depth_components(
     const DepthFrame& frame,

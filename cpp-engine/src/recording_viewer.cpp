@@ -37,6 +37,7 @@ struct Options {
     double fps{30.0};
     bool export_report_only{false};
     bool onlykinect_trace{false};
+    bool robust_depth{false};
     std::filesystem::path annotation_file;
 };
 
@@ -201,13 +202,20 @@ private:
     bool preserve_{};
 };
 
+driver4vr::DepthTrackingConfig tracking_config(bool robust_depth) {
+    driver4vr::DepthTrackingConfig config;
+    config.detection.segmentation.robust_3d_sampling = robust_depth;
+    return config;
+}
+
 ReportStats export_full_report(
     const std::filesystem::path& recording_directory,
     const std::filesystem::path& reports_root,
     const driver4vr::CameraIntrinsics& intrinsics,
-    bool onlykinect_trace) {
+    bool onlykinect_trace,
+    bool robust_depth) {
     driver4vr::PgmSequenceSource sequence(recording_directory);
-    driver4vr::DepthTrackingPipeline pipeline;
+    driver4vr::DepthTrackingPipeline pipeline(tracking_config(robust_depth));
 
     const auto output_directory = reports_root / sequence.directory().filename();
     std::filesystem::create_directories(output_directory);
@@ -526,7 +534,8 @@ ReportStats export_full_report(
 class RecordingViewer {
 public:
     explicit RecordingViewer(Options options)
-        : options_(std::move(options)), sequence_(options_.recording_directory) {
+        : options_(std::move(options)), sequence_(options_.recording_directory),
+          tracking_pipeline_(tracking_config(options_.robust_depth)) {
         if (options_.max_depth_mm <= options_.min_depth_mm) {
             throw std::invalid_argument("--max-mm must be greater than --min-mm");
         }
@@ -1198,7 +1207,7 @@ private:
         try {
             const auto stats = export_full_report(
                 sequence_.directory(), options_.report_directory, intrinsics_,
-                options_.onlykinect_trace);
+                options_.onlykinect_trace, options_.robust_depth);
             std::ostringstream message;
             message << "Report saved: " << options_.report_directory.string()
                     << " (" << stats.frames << " frames)";
@@ -1535,7 +1544,7 @@ std::uint16_t parse_depth_value(const std::string& value, const char* option_nam
 Options parse_options(int argc, char** argv) {
     if (argc < 2) {
         throw std::invalid_argument(
-            "Usage: driver4vr_recording_viewer <recording-directory> [--min-mm N] [--max-mm N] [--fps N] [--report-dir PATH] [--landmarks PATH] [--onlykinect-trace]");
+            "Usage: driver4vr_recording_viewer <recording-directory> [--min-mm N] [--max-mm N] [--fps N] [--report-dir PATH] [--landmarks PATH] [--onlykinect-trace] [--robust-depth]");
     }
 
     Options options;
@@ -1543,7 +1552,7 @@ Options parse_options(int argc, char** argv) {
     if (std::string(argv[1]) == "--export-report-only") {
         if (argc < 3) {
             throw std::invalid_argument(
-                "Usage: driver4vr_recording_viewer --export-report-only <recording-directory> [--report-dir PATH] [--onlykinect-trace]");
+                "Usage: driver4vr_recording_viewer --export-report-only <recording-directory> [--report-dir PATH] [--onlykinect-trace] [--robust-depth]");
         }
         options.export_report_only = true;
         options.recording_directory = argv[2];
@@ -1553,6 +1562,10 @@ Options parse_options(int argc, char** argv) {
     }
     for (int i = first_option; i < argc; ++i) {
         const std::string argument(argv[i]);
+        if (argument == "--robust-depth") {
+            options.robust_depth = true;
+            continue;
+        }
         if (argument == "--onlykinect-trace") {
             options.onlykinect_trace = true;
             continue;
@@ -1608,7 +1621,7 @@ int main(int argc, char** argv) {
             const auto intrinsics = driver4vr::load_camera_intrinsics(calibration);
             (void)export_full_report(
                 sequence.directory(), options.report_directory, intrinsics,
-                options.onlykinect_trace);
+                options.onlykinect_trace, options.robust_depth);
             return 0;
         }
         RecordingViewer viewer(options);

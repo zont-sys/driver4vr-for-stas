@@ -32,11 +32,19 @@ struct ViewerOptions {
     int device_index{0};
     std::uint16_t min_depth_mm{500};
     std::uint16_t max_depth_mm{4500};
+    bool robust_depth{false};
 };
+
+driver4vr::DepthTrackingConfig tracking_config(bool robust_depth) {
+    driver4vr::DepthTrackingConfig config;
+    config.detection.segmentation.robust_3d_sampling = robust_depth;
+    return config;
+}
 
 class KinectDepthViewer {
 public:
-    explicit KinectDepthViewer(ViewerOptions options) : options_(options) {
+    explicit KinectDepthViewer(ViewerOptions options)
+        : options_(options), tracking_pipeline_(tracking_config(options_.robust_depth)) {
         try {
             initialize();
         } catch (...) {
@@ -513,8 +521,12 @@ ViewerOptions parse_options(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string argument(argv[i]);
         if (argument == "--help" || argument == "-h") {
-            std::cout << "Usage: driver4vr_kinect_viewer [--device-index N] [--min-mm N] [--max-mm N]\n";
+            std::cout << "Usage: driver4vr_kinect_viewer [--device-index N] [--min-mm N] [--max-mm N] [--robust-depth]\n";
             std::exit(0);
+        }
+        if (argument == "--robust-depth") {
+            options.robust_depth = true;
+            continue;
         }
         if (i + 1 >= argc) {
             throw std::invalid_argument("Missing value after " + argument + ".");

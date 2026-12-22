@@ -147,6 +147,8 @@ Keyboard controls:
 
 In the tracking overlay, `L/R OBS` marks a directly observed hand and `L/R PRED` marks a predicted hand. A lost hand gets no marker. If anatomical IDs are unavailable or uncertain, only neutral `RAW H1/H2` proposals are shown; they are not left/right assignments.
 
+The live viewer, recording viewer and report export accept `--robust-depth` (off by default). For Kinect-size frames it uses a measured neighbouring pixel only when four local neighbours agree and the 3D segmentation seed is missing or an isolated outlier. The raw depth frame, recordings and skeleton input are unchanged; there is no cross-frame buffering.
+
 ### Manual head and hand landmark annotation
 
 Press **A** to annotate the currently displayed depth frame. The image is shown at native resolution so mouse clicks map directly to 640×480 depth pixels. The selected landmark is written immediately to `landmarks.csv` in the recording folder (or to the path passed with `--landmarks PATH`).

@@ -3,6 +3,7 @@
 #include "driver4vr/camera_calibration.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -496,6 +497,11 @@ std::vector<Component2D> find_depth_components_3d(
     constexpr float base_join_mm = 70.0F;
     constexpr float depth_growth_mm = 6.0F;
     constexpr float plane_tolerance_mm = 45.0F;
+    constexpr int sample_support_tolerance_mm = 100;
+    constexpr int consensus_span_mm = 40;
+    const auto valid_depth = [&](std::uint16_t depth) {
+        return depth >= config.min_depth_mm && depth <= config.max_depth_mm;
+    };
 
     const std::size_t grid_width =
         (frame.width + sample_step - 1) / sample_step;
@@ -507,12 +513,33 @@ std::vector<Component2D> find_depth_components_3d(
     std::vector<int> grid(grid_width * grid_height, -1);
     for (std::size_t gy = 0; gy < grid_height; ++gy) {
         for (std::size_t gx = 0; gx < grid_width; ++gx) {
-            const std::size_t x = std::min(
-                frame.width - 1, gx * sample_step + sample_step / 2);
-            const std::size_t y = std::min(
-                frame.height - 1, gy * sample_step + sample_step / 2);
-            const auto depth = frame.depth_mm[y * frame.width + x];
-            if (depth < config.min_depth_mm || depth > config.max_depth_mm) {
+            const std::size_t start_x = gx * sample_step;
+            const std::size_t start_y = gy * sample_step;
+            const std::size_t end_x = std::min(frame.width, start_x + sample_step);
+            const std::size_t end_y = std::min(frame.height, start_y + sample_step);
+            std::size_t x = std::min(frame.width - 1, start_x + sample_step / 2);
+            const std::size_t y = std::min(frame.height - 1, start_y + sample_step / 2);
+            auto depth = frame.depth_mm[y * frame.width + x];
+            if (config.robust_3d_sampling && x > start_x && y > start_y &&
+                x + 1 < end_x && y + 1 < end_y) {
+                const std::array peers{
+                    frame.depth_mm[y * frame.width + x - 1],
+                    frame.depth_mm[y * frame.width + x + 1],
+                    frame.depth_mm[(y - 1) * frame.width + x],
+                    frame.depth_mm[(y + 1) * frame.width + x]
+                };
+                const auto [low, high] = std::minmax_element(peers.begin(), peers.end());
+                if (valid_depth(*low) && valid_depth(*high) &&
+                    static_cast<int>(*high) - *low <= consensus_span_mm &&
+                    (!valid_depth(depth) ||
+                     static_cast<int>(depth) < static_cast<int>(*low) - sample_support_tolerance_mm ||
+                     static_cast<int>(depth) > static_cast<int>(*high) + sample_support_tolerance_mm)) {
+                    // Re-seed with an actual neighbour, not an interpolated depth.
+                    --x;
+                    depth = peers.front();
+                }
+            }
+            if (!valid_depth(depth)) {
                 continue;
             }
             const auto position = to_camera_mm(x, y, depth, intrinsics);
@@ -710,7 +737,7 @@ std::vector<Component2D> find_depth_components_3d(
                         const auto depth = frame.depth_mm[pixel_index];
                         if (depth < config.min_depth_mm || depth > config.max_depth_mm ||
                             std::abs(static_cast<int>(depth) -
-                                     static_cast<int>(sample.depth_mm)) > 100) {
+                                     static_cast<int>(sample.depth_mm)) > sample_support_tolerance_mm) {
                             continue;
                         }
 

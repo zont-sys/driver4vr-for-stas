@@ -398,6 +398,63 @@ int main() {
         require(scene_anchors.body_area > 5000,
                 "the selected 3D person cluster should contain more than a small background fragment");
 
+        constexpr std::size_t hand_seed = 22U * 640U + 246U;
+        constexpr std::size_t good_neighbour = hand_seed - 1U;
+        auto robust_config = anchor_config;
+        robust_config.segmentation.robust_3d_sampling = true;
+        const auto leftmost_hand = [](const DepthAnchorCandidates& anchors) -> const AnchorCandidate& {
+            return *std::min_element(anchors.hands.begin(), anchors.hands.end(),
+                [](const AnchorCandidate& a, const AnchorCandidate& b) {
+                    return a.position_m.x < b.position_m.x;
+                });
+        };
+        DepthAnchorDetector robust_clean_detector(robust_config);
+        const auto robust_clean = robust_clean_detector.detect(room_scene, room_intrinsics);
+        require(scene_anchors.hands.size() == 2U && robust_clean.hands.size() == 2U &&
+                robust_clean.body_area == scene_anchors.body_area &&
+                leftmost_hand(robust_clean).support_pixels == leftmost_hand(scene_anchors).support_pixels,
+                "robust 3D sampling must preserve a clean room and hand silhouette");
+
+        for (const std::uint16_t outlier_depth : {std::uint16_t{0}, std::uint16_t{1200}}) {
+            auto noisy_room = room_scene;
+            noisy_room.depth_mm[hand_seed] = outlier_depth;
+            const auto original = noisy_room.depth_mm;
+            DepthAnchorDetector ordinary(anchor_config);
+            DepthAnchorDetector robust(robust_config);
+            const auto ordinary_result = ordinary.detect(noisy_room, room_intrinsics);
+            const auto robust_result = robust.detect(noisy_room, room_intrinsics);
+            require(ordinary_result.hands.size() == 2U && robust_result.hands.size() == 2U &&
+                    robust_result.body_area == ordinary_result.body_area + 15U &&
+                    leftmost_hand(robust_result).support_pixels >
+                        leftmost_hand(ordinary_result).support_pixels &&
+                    noisy_room.depth_mm == original,
+                    "an isolated seed error must not drop 15 measured neighbours from the silhouette");
+            DepthSceneModel repaired;
+            const auto components = find_depth_components(
+                noisy_room, room_intrinsics, robust_config.segmentation, &repaired);
+            const auto has_neighbor_without_bad_seed = std::any_of(
+                components.begin(), components.end(), [&](const Component2D& component) {
+                    if (component.area < 5000U) return false;
+                    const auto& pixels = component.pixel_indices;
+                    return std::find(pixels.begin(), pixels.end(), good_neighbour) != pixels.end() &&
+                           std::find(pixels.begin(), pixels.end(), hand_seed) == pixels.end();
+                });
+            require(repaired.floor_valid && has_neighbor_without_bad_seed,
+                    "use the measured neighbour without inserting the bad sample");
+        }
+
+        auto narrow_edge = room_scene;
+        narrow_edge.depth_mm[hand_seed] = 1680;
+        narrow_edge.depth_mm[hand_seed + 1U] = 1680;
+        DepthAnchorDetector ordinary_edge(anchor_config);
+        DepthAnchorDetector robust_edge(robust_config);
+        const auto edge_before = ordinary_edge.detect(narrow_edge, room_intrinsics);
+        const auto edge_after = robust_edge.detect(narrow_edge, room_intrinsics);
+        require(edge_before.hands.size() == 2U && edge_after.hands.size() == 2U &&
+                edge_before.body_area == edge_after.body_area &&
+                leftmost_hand(edge_before).support_pixels == leftmost_hand(edge_after).support_pixels,
+                "a seed with a same-depth neighbour represents an edge, not an isolated error");
+
         SegmentationConfig area_filter;
         area_filter.min_area = 37;
         area_filter.max_area = 100;
