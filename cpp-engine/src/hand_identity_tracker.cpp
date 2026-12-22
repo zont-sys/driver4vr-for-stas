@@ -183,78 +183,60 @@ HandTrackingResult HandIdentityTracker::update(
     std::array<int, 2> assignment{-1, -1}; // candidate index for [left, right]
     bool ambiguous = false;
 
-    if (unordered_candidates.size() == 1) {
-        const auto candidate_position = unordered_candidates.front().position_m;
-        const double left_distance = left_active
-            ? distance(predicted_left, candidate_position)
-            : std::numeric_limits<double>::infinity();
-        const double right_distance = right_active
-            ? distance(predicted_right, candidate_position)
-            : std::numeric_limits<double>::infinity();
-
-        if (left_distance <= gate_left && right_distance <= gate_right) {
-            if (std::abs(left_distance - right_distance) > config_.ambiguity_margin_m) {
-                assignment[left_distance < right_distance ? 0U : 1U] = 0;
-            } else {
-                ambiguous = true;
-            }
-        } else if (left_distance <= gate_left) {
-            assignment[0] = 0;
-        } else if (right_distance <= gate_right) {
-            assignment[1] = 0;
-        } else {
-            ambiguous = true;
+    const double no_match = std::numeric_limits<double>::infinity();
+    const auto gated_distance = [no_match](bool is_active, Point3f prediction,
+                                          double gate, Point3f candidate) {
+        if (!is_active) {
+            return no_match;
         }
-    } else if (left_active != right_active) {
-        const bool active_is_left = left_active;
-        const Point3f active_prediction = active_is_left ? predicted_left : predicted_right;
-        const double active_gate = active_is_left ? gate_left : gate_right;
-        const double d0 = distance(active_prediction, unordered_candidates[0].position_m);
-        const double d1 = distance(active_prediction, unordered_candidates[1].position_m);
-        if (d0 <= active_gate && d1 <= active_gate &&
-            std::abs(d0 - d1) > config_.ambiguity_margin_m) {
-            assignment[active_is_left ? 0U : 1U] = d0 < d1 ? 0 : 1;
-            ambiguous = true; // the other candidate has no trustworthy track identity
-        } else {
+        const double separation = distance(prediction, candidate);
+        return separation <= gate ? separation : no_match;
+    };
+    std::array<std::array<double, 2>, 2> costs{{
+        {no_match, no_match}, {no_match, no_match}
+    }};
+    for (std::size_t i = 0; i < unordered_candidates.size(); ++i) {
+        const auto candidate = unordered_candidates[i].position_m;
+        costs[0][i] = gated_distance(left_active, predicted_left, gate_left, candidate);
+        costs[1][i] = gated_distance(right_active, predicted_right, gate_right, candidate);
+    }
+
+    const double direct_cost = costs[0][0] + costs[1][1];
+    const double swap_cost = costs[0][1] + costs[1][0];
+    if (std::isfinite(direct_cost) || std::isfinite(swap_cost)) {
+        // Preserve the full-pair rule: don't downgrade a tied pairing to a single match.
+        if (std::abs(direct_cost - swap_cost) <= config_.ambiguity_margin_m) {
             ambiguous = true;
-        }
-    } else if (left_active && right_active) {
-        const auto candidate0 = unordered_candidates[0].position_m;
-        const auto candidate1 = unordered_candidates[1].position_m;
-
-        const double direct_left = left_active ? distance(predicted_left, candidate0)
-                                               : std::numeric_limits<double>::infinity();
-        const double direct_right = right_active ? distance(predicted_right, candidate1)
-                                                 : std::numeric_limits<double>::infinity();
-        const double swap_left = left_active ? distance(predicted_left, candidate1)
-                                             : std::numeric_limits<double>::infinity();
-        const double swap_right = right_active ? distance(predicted_right, candidate0)
-                                               : std::numeric_limits<double>::infinity();
-
-        const bool direct_valid = direct_left <= gate_left && direct_right <= gate_right;
-        const bool swap_valid = swap_left <= gate_left && swap_right <= gate_right;
-
-        if (direct_valid && swap_valid) {
-            const double direct_cost = direct_left + direct_right;
-            const double swap_cost = swap_left + swap_right;
-            if (std::abs(direct_cost - swap_cost) <= config_.ambiguity_margin_m) {
-                ambiguous = true;
-            } else if (direct_cost < swap_cost) {
-                assignment = {0, 1};
-            } else {
-                assignment = {1, 0};
-            }
-        } else if (direct_valid) {
-            assignment = {0, 1};
-        } else if (swap_valid) {
-            assignment = {1, 0};
         } else {
-            ambiguous = true;
+            assignment = direct_cost < swap_cost ? std::array<int, 2>{0, 1}
+                                                 : std::array<int, 2>{1, 0};
         }
     } else {
-        // Both calibrated tracks have exceeded their prediction horizon.
-        // New detections cannot be assigned safely until the user recalibrates.
-        ambiguous = true;
+        // No valid pair. Match at most one observation if it clearly wins against
+        // every other plausible hand/candidate match; the other track only predicts.
+        double best = no_match;
+        double runner_up = no_match;
+        std::size_t best_hand = 0;
+        int best_candidate = -1;
+        for (std::size_t hand = 0; hand < costs.size(); ++hand) {
+            for (std::size_t i = 0; i < unordered_candidates.size(); ++i) {
+                const double cost = costs[hand][i];
+                if (cost < best) {
+                    runner_up = best;
+                    best = cost;
+                    best_hand = hand;
+                    best_candidate = static_cast<int>(i);
+                } else if (cost < runner_up) {
+                    runner_up = cost;
+                }
+            }
+        }
+        const bool unique_match = best_candidate >= 0 &&
+            runner_up - best > config_.ambiguity_margin_m;
+        if (unique_match) {
+            assignment[best_hand] = best_candidate;
+        }
+        ambiguous = !unique_match || unordered_candidates.size() == 2;
     }
 
     HandTrackingResult result;

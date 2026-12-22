@@ -1,11 +1,28 @@
 #include "driver4vr/depth_tracking_pipeline.hpp"
 
 #include <chrono>
+#include <cmath>
 
 namespace driver4vr {
 
+namespace {
+
+bool observed_hand(const TrackedPoint& hand, TrackId id) noexcept {
+    return hand.id == id && hand.state == TrackingState::Observed && valid_tracked_point(hand);
+}
+
+double separation(Point3f a, Point3f b) noexcept {
+    return std::hypot(static_cast<double>(a.x) - b.x,
+                      static_cast<double>(a.y) - b.y,
+                      static_cast<double>(a.z) - b.z);
+}
+
+} // namespace
+
 DepthTrackingPipeline::DepthTrackingPipeline(DepthTrackingConfig config)
     : detection_config_(config.detection),
+      hand_association_distance_m_(config.hand_identity.max_association_distance_m),
+      hand_ambiguity_margin_m_(config.hand_identity.ambiguity_margin_m),
       detector_(detection_config_),
       head_filter_(TrackId::Head, config.head_temporal),
       hand_tracker_(config.hand_identity) {}
@@ -105,7 +122,27 @@ DepthTrackingFrame DepthTrackingPipeline::process(
             result.right_hand.state != TrackingState::Lost;
         if (both_hands_usable) {
             result.hand_identity_available = true;
-            result.hand_identity_ambiguous = false;
+            const auto& skeleton_left = result.upper_body.left_hand.point;
+            const auto& skeleton_right = result.upper_body.right_hand.point;
+            const auto supports_opposite = [this](const TrackedPoint& geometry,
+                                                   const TrackedPoint& same_side,
+                                                   const TrackedPoint& other_side) {
+                if (!observed_hand(geometry, same_side.id)) {
+                    return false;
+                }
+                const auto opposite_distance =
+                    separation(geometry.position_m, other_side.position_m);
+                return opposite_distance <= hand_association_distance_m_ &&
+                       opposite_distance + hand_ambiguity_margin_m_ <
+                           separation(geometry.position_m, same_side.position_m);
+            };
+            // Compare only fresh observations. Predicted joints can sustain the
+            // existing overlay but cannot establish a conflict between sources.
+            result.hand_identity_ambiguous =
+                observed_hand(skeleton_left, TrackId::LeftHand) &&
+                observed_hand(skeleton_right, TrackId::RightHand) &&
+                (supports_opposite(fallback_hands.left_hand, skeleton_left, skeleton_right) ||
+                 supports_opposite(fallback_hands.right_hand, skeleton_right, skeleton_left));
         }
     }
 

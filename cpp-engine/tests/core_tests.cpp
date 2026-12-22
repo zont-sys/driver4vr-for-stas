@@ -666,6 +666,50 @@ int main() {
             return result;
         };
 
+        // A distractor outside all gates must not discard the only valid observation,
+        // both before and after the hidden hand's prediction horizon expires.
+        auto partial_config = identity_config;
+        partial_config.temporal.max_prediction_ns = 100'000'000ULL;
+        partial_config.max_association_distance_m = 0.30F;
+        partial_config.max_association_speed_mps = 0.01F;
+        for (const bool visible_is_left : {false, true}) {
+            for (const bool distractor_first : {false, true}) {
+                HandIdentityTracker partial(partial_config);
+                partial.calibrate(candidate(-0.25F).position_m, candidate(0.25F).position_m,
+                                  2'000'000'000ULL);
+                const auto visible = candidate(visible_is_left ? -0.25F : 0.25F);
+                const auto distractor = candidate(1.60F);
+                const std::vector pair = distractor_first
+                    ? std::vector{distractor, visible} : std::vector{visible, distractor};
+                for (const auto timestamp : {2'060'000'000ULL, 2'120'000'000ULL}) {
+                    const auto tracked = partial.update(pair, timestamp);
+                    const auto& seen = visible_is_left ? tracked.left_hand : tracked.right_hand;
+                    const auto& hidden = visible_is_left ? tracked.right_hand : tracked.left_hand;
+                    require(seen.state == TrackingState::Observed &&
+                            seen.id == (visible_is_left ? TrackId::LeftHand : TrackId::RightHand) &&
+                            std::abs(seen.position_m.x - visible.position_m.x) < 1e-6F,
+                            "one gated hand must stay observed despite an out-of-gate distractor");
+                    const auto hidden_state = timestamp == 2'060'000'000ULL
+                        ? TrackingState::Predicted : TrackingState::Lost;
+                    require(hidden.state == hidden_state && tracked.identity_ambiguous,
+                            "a rejected distractor must not update the hidden hand");
+                }
+            }
+        }
+        HandIdentityTracker overlapping(partial_config);
+        overlapping.calibrate(candidate(-0.25F).position_m, candidate(0.25F).position_m,
+                              2'000'000'000ULL);
+        const auto tied = overlapping.update({candidate(0.0F), candidate(1.60F)},
+                                             2'033'000'000ULL);
+        require(tied.identity_ambiguous && tied.left_hand.state == TrackingState::Predicted &&
+                tied.right_hand.state == TrackingState::Predicted,
+                "a candidate equally plausible for both hands must not update either ID");
+        const auto single = overlapping.update({candidate(-0.16F), candidate(1.60F)},
+                                               2'066'000'000ULL);
+        require(single.left_hand.state == TrackingState::Observed &&
+                single.right_hand.state == TrackingState::Predicted,
+                "a unique match must update only one track");
+
         // Candidate order is deliberately right then left.
         const auto before_crossing = hand_identity.update(
             {candidate(0.15F), candidate(-0.15F)}, 2'033'000'000ULL);
@@ -763,6 +807,108 @@ int main() {
         require(std::isfinite(pipeline_frame.pipeline_total_ms) &&
                 pipeline_frame.pipeline_total_ms >= pipeline_frame.depth_anchor_detector_ms,
                 "end-to-end pipeline timing should include the anchor detector");
+
+        // Run the same depth frame through the production pipeline. The second
+        // proposal is deliberately far from its calibrated track, but the head is not.
+        DepthTrackingPipeline partial_pipeline(pipeline_config);
+        auto hidden_calibration = calibrated_right;
+        hidden_calibration.x += 5.0F;
+        partial_pipeline.calibrate_hands(calibrated_left, hidden_calibration, 3'000'000'000ULL);
+        const auto partial_frame = partial_pipeline.process(
+            person, person_intrinsics, 3'033'000'000ULL);
+        require(!partial_frame.upper_body.anatomical_sides_valid &&
+                partial_frame.hand_candidates.size() == 2,
+                "the synthetic scene must exercise the geometry-only association path");
+        require(partial_frame.left_hand.state == TrackingState::Observed &&
+                partial_frame.right_hand.state == TrackingState::Predicted,
+                "pipeline must retain a visible hand without matching the false candidate");
+        require(partial_frame.head.position.id == TrackId::Head &&
+                partial_frame.head.position.state == TrackingState::Observed &&
+                partial_frame.head.position.position_m.x == pipeline_frame.head.position.position_m.x &&
+                partial_frame.head.position.position_m.y == pipeline_frame.head.position.position_m.y &&
+                partial_frame.head.position.position_m.z == pipeline_frame.head.position.position_m.z,
+                "hand association must not change head position or tracking state");
+
+        // Exercise both production sources on the same synthetic frame. A floor
+        // and a little depth variation let the vendored CPU skeleton lock onto
+        // the silhouette instead of classifying a flat cutout as background.
+        DepthFrame fusion_scene{640, 480, std::vector<std::uint16_t>(640 * 480, 0)};
+        const CameraIntrinsics fusion_intrinsics{575.0F, 575.0F, 320.0F, 240.0F};
+        for (std::size_t y = 241; y < fusion_scene.height; ++y) {
+            const auto floor_mm = 517'500U / (y - 240);
+            if (floor_mm <= 4500U) {
+                std::fill_n(fusion_scene.depth_mm.begin() + y * fusion_scene.width,
+                            fusion_scene.width, static_cast<std::uint16_t>(floor_mm));
+            }
+        }
+        const auto fusion_rect = [&fusion_scene](int x0, int y0, int x1, int y1, int z) {
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    const int contour = static_cast<int>(
+                        25.0 * std::sin(x * 0.06) + 24.0 * std::sin(y * 0.04));
+                    fusion_scene.depth_mm[static_cast<std::size_t>(y) * fusion_scene.width +
+                                          static_cast<std::size_t>(x)] =
+                        static_cast<std::uint16_t>(z + contour);
+                }
+            }
+        };
+        fusion_rect(295, 36, 345, 99, 2350);   // head
+        fusion_rect(305, 95, 335, 116, 2360);  // neck
+        fusion_rect(265, 110, 375, 291, 2360); // torso
+        fusion_rect(265, 290, 309, 458, 2390); // legs
+        fusion_rect(330, 290, 375, 458, 2390);
+        fusion_rect(210, 190, 265, 223, 2360); // arms
+        fusion_rect(375, 190, 430, 223, 2360);
+        DepthTrackingPipeline fusion_pipeline;
+        TimestampNs fusion_timestamp = 4'000'000'000ULL;
+        DepthTrackingFrame aligned;
+        for (int frame = 0; frame < 8; ++frame) {
+            aligned = fusion_pipeline.process(fusion_scene, fusion_intrinsics, fusion_timestamp);
+            fusion_timestamp += 33'000'000ULL;
+        }
+        require(aligned.upper_body.anatomical_sides_valid &&
+                aligned.left_hand.state == TrackingState::Observed &&
+                aligned.right_hand.state == TrackingState::Observed &&
+                aligned.hand_candidates.size() == 2 &&
+                !aligned.hand_identity_ambiguous,
+                "synthetic scene must lock both skeleton chains and expose two depth candidates");
+        auto image_left = aligned.hand_candidates[0].position_m;
+        auto image_right = aligned.hand_candidates[1].position_m;
+        if (image_left.x > image_right.x) {
+            std::swap(image_left, image_right);
+        }
+        // Simulate one unavailable fallback hand and one still associated to
+        // the opposite identity. OnlyKinect still sees both arm chains.
+        auto hidden_geometry = image_right;
+        hidden_geometry.z += 1.0F;
+        fusion_pipeline.calibrate_hands(image_left, hidden_geometry, fusion_timestamp - 1);
+        const auto conflict = fusion_pipeline.process(fusion_scene, fusion_intrinsics, fusion_timestamp);
+        require(conflict.left_hand.state == TrackingState::Observed &&
+                conflict.right_hand.state == TrackingState::Observed &&
+                conflict.left_hand.position_m.x < 0.0F && conflict.right_hand.position_m.x < 0.0F,
+                "fixture must produce both fused labels on the same image side");
+        require(conflict.hand_identity_ambiguous,
+                "fusing independently observed hands must not hide an opposing-side conflict");
+        require(conflict.head.position.id == TrackId::Head &&
+                conflict.head.position.state == TrackingState::Observed,
+                "a hand-identity conflict must not obscure the head");
+
+        fusion_timestamp += 33'000'000ULL;
+        fusion_pipeline.calibrate_hands(image_right, image_left, fusion_timestamp - 1);
+        const auto recovered = fusion_pipeline.process(fusion_scene, fusion_intrinsics, fusion_timestamp);
+        require(recovered.left_hand.state == TrackingState::Observed &&
+                recovered.right_hand.state == TrackingState::Observed &&
+                !recovered.hand_identity_ambiguous,
+                "the hand-identity flag must recover when the observed sources agree");
+
+        const DepthFrame blank_depth{fusion_scene.width, fusion_scene.height,
+                                     std::vector<std::uint16_t>(fusion_scene.depth_mm.size(), 0)};
+        const auto predicted_gap = fusion_pipeline.process(
+            blank_depth, fusion_intrinsics, fusion_timestamp + 33'000'000ULL);
+        require(predicted_gap.left_hand.state == TrackingState::Predicted &&
+                predicted_gap.right_hand.state == TrackingState::Predicted &&
+                !predicted_gap.hand_identity_ambiguous,
+                "a short gap without conflicting observations must still allow prediction");
 
         DepthTrackingConfig reset_config;
         reset_config.detection = anchor_config;

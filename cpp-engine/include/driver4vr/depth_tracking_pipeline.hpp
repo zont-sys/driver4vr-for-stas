@@ -77,6 +77,8 @@ public:
 
 private:
     DepthAnchorConfig detection_config_;
+    float hand_association_distance_m_;
+    float hand_ambiguity_margin_m_;
     DepthAnchorDetector detector_;
     TemporalPointTracker head_filter_;
     HandIdentityTracker hand_tracker_;
