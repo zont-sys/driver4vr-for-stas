@@ -249,33 +249,25 @@ HandTrackingResult HandIdentityTracker::update(
         ambiguous = !unique_match || usable_count == 2;
     }
 
+    const auto apply_assignment = [&](std::size_t hand, TemporalPointTracker& filter) {
+        const int candidate_index = assignment[hand];
+        if (candidate_index < 0) {
+            return filter.miss(timestamp_ns);
+        }
+
+        const auto& candidate = unordered_candidates[static_cast<std::size_t>(candidate_index)];
+        const auto tracked = filter.update(candidate.position_m, candidate.confidence, timestamp_ns);
+        if (tracked.state == TrackingState::Observed) {
+            record_observation(memory_[hand], candidate.position_m, timestamp_ns);
+        } else {
+            ambiguous = true;
+        }
+        return tracked;
+    };
+
     HandTrackingResult result;
-    if (assignment[0] >= 0) {
-        const auto& candidate = unordered_candidates[static_cast<std::size_t>(assignment[0])];
-        result.left_hand = left_filter_.update(
-            candidate.position_m, candidate.confidence, timestamp_ns);
-        if (result.left_hand.state == TrackingState::Observed) {
-            record_observation(memory_[0], candidate.position_m, timestamp_ns);
-        } else {
-            ambiguous = true;
-        }
-    } else {
-        result.left_hand = left_filter_.miss(timestamp_ns);
-    }
-
-    if (assignment[1] >= 0) {
-        const auto& candidate = unordered_candidates[static_cast<std::size_t>(assignment[1])];
-        result.right_hand = right_filter_.update(
-            candidate.position_m, candidate.confidence, timestamp_ns);
-        if (result.right_hand.state == TrackingState::Observed) {
-            record_observation(memory_[1], candidate.position_m, timestamp_ns);
-        } else {
-            ambiguous = true;
-        }
-    } else {
-        result.right_hand = right_filter_.miss(timestamp_ns);
-    }
-
+    result.left_hand = apply_assignment(0, left_filter_);
+    result.right_hand = apply_assignment(1, right_filter_);
     result.identity_ambiguous = ambiguous;
     return result;
 }
