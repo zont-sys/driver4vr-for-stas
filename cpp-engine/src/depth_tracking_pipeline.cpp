@@ -2,6 +2,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <stdexcept>
+#include <utility>
 
 namespace driver4vr {
 
@@ -34,15 +36,21 @@ void DepthTrackingPipeline::calibrate_hands(
     float confidence) {
     hand_tracker_.calibrate(
         anatomical_left_m, anatomical_right_m, timestamp_ns, confidence);
+    if (!latest_timestamp_ns_ || timestamp_ns > *latest_timestamp_ns_) {
+        latest_timestamp_ns_ = timestamp_ns;
+    }
 }
 
 DepthTrackingFrame DepthTrackingPipeline::process(
     const DepthFrame& frame,
     const CameraIntrinsics& intrinsics,
     TimestampNs timestamp_ns) {
+    if (latest_timestamp_ns_ && timestamp_ns <= *latest_timestamp_ns_) {
+        throw std::invalid_argument("Depth tracking timestamps must be strictly increasing");
+    }
     const auto pipeline_start = std::chrono::steady_clock::now();
     const auto detector_start = std::chrono::steady_clock::now();
-    const auto candidates = detector_.detect(frame, intrinsics);
+    auto candidates = detector_.detect(frame, intrinsics);
     const float anchor_detector_ms = std::chrono::duration<float, std::milli>(
         std::chrono::steady_clock::now() - detector_start).count();
 
@@ -63,7 +71,6 @@ DepthTrackingFrame DepthTrackingPipeline::process(
     result.scene_plane_count = candidates.scene_plane_count;
     result.head_profile_used = candidates.head_profile_used;
     result.head_profile_stage = candidates.head_profile_stage;
-    result.hand_candidates = candidates.hands;
 
     // Keep the original geometric anchors alive as a conservative fallback.
     // The full upper-body pose is supplied by the vendored OnlyKinect estimator.
@@ -77,6 +84,7 @@ DepthTrackingFrame DepthTrackingPipeline::process(
     result.head.orientation_confidence = 0.0F;
 
     const auto fallback_hands = hand_tracker_.update(candidates.hands, timestamp_ns);
+    result.hand_candidates = std::move(candidates.hands);
     result.left_hand = fallback_hands.left_hand;
     result.right_hand = fallback_hands.right_hand;
     result.hand_identity_ambiguous = fallback_hands.identity_ambiguous;
@@ -148,6 +156,7 @@ DepthTrackingFrame DepthTrackingPipeline::process(
 
     result.pipeline_total_ms = std::chrono::duration<float, std::milli>(
         std::chrono::steady_clock::now() - pipeline_start).count();
+    latest_timestamp_ns_ = timestamp_ns;
     return result;
 }
 
@@ -164,6 +173,7 @@ void DepthTrackingPipeline::reset() noexcept {
     head_filter_.reset();
     hand_tracker_.reset();
     onlykinect_skeleton_.reset();
+    latest_timestamp_ns_.reset();
 }
 
 } // namespace driver4vr

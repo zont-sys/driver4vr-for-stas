@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -21,27 +22,26 @@ bool is_pgm_file(const std::filesystem::path& path) {
 }
 
 std::uint64_t parse_u64(const std::string& value, const char* field) {
-    try {
-        std::size_t used = 0;
-        const auto parsed = std::stoull(value, &used);
-        if (used != value.size()) {
-            throw std::invalid_argument("trailing data");
-        }
-        return static_cast<std::uint64_t>(parsed);
-    } catch (const std::exception&) {
+    std::uint64_t parsed{};
+    const char* const end = value.data() + value.size();
+    const auto [next, error] = std::from_chars(value.data(), end, parsed);
+    if (error != std::errc{} || next != end) {
         throw std::runtime_error(std::string("Invalid recording metadata field: ") + field);
     }
+    return parsed;
 }
 
 std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metadata(
     const std::filesystem::path& path) {
     std::unordered_map<std::string, RecordedDepthFrameMetadata> result;
     std::error_code error;
-    if (!std::filesystem::exists(path, error)) {
-        return result;
-    }
+    const bool exists = std::filesystem::exists(path, error);
     if (error) {
-        throw std::runtime_error("Cannot inspect recording metadata: " + error.message());
+        throw std::runtime_error("Cannot inspect recording metadata: " + path.string() +
+                                 ": " + error.message());
+    }
+    if (!exists) {
+        return result;
     }
 
     std::ifstream input(path);
@@ -52,6 +52,9 @@ std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metad
     std::string line;
     if (!std::getline(input, line)) {
         throw std::runtime_error("Unsupported recording metadata header: " + path.string());
+    }
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
     }
     // Older recordings used the misleading *_ms name for the same raw 60 MHz ticks.
     const bool supported_header =
@@ -64,6 +67,9 @@ std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metad
     std::size_t line_number = 1;
     while (std::getline(input, line)) {
         ++line_number;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
         if (line.empty()) {
             continue;
         }
@@ -73,12 +79,11 @@ std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metad
         std::string frame_index;
         std::string sensor_timestamp;
         std::string arrival_timestamp;
-        std::string extra;
         if (!std::getline(row, filename, ',') ||
             !std::getline(row, frame_index, ',') ||
             !std::getline(row, sensor_timestamp, ',') ||
             !std::getline(row, arrival_timestamp, ',') ||
-            std::getline(row, extra, ',')) {
+            !row.eof()) {
             throw std::runtime_error("Malformed recording metadata at line " +
                                      std::to_string(line_number));
         }
@@ -94,9 +99,15 @@ std::unordered_map<std::string, RecordedDepthFrameMetadata> load_recording_metad
             static_cast<std::uint32_t>(sensor_value),
             parse_u64(arrival_timestamp, "arrival_monotonic_ns")
         };
-        result[filename] = metadata;
+        if (!result.emplace(filename, metadata).second) {
+            throw std::runtime_error("Duplicate recording metadata at line " +
+                                     std::to_string(line_number));
+        }
     }
 
+    if (input.bad()) {
+        throw std::runtime_error("Cannot read recording metadata: " + path.string());
+    }
     return result;
 }
 

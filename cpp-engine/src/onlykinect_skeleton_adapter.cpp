@@ -313,15 +313,6 @@ struct OnlyKinectSkeletonAdapter::Impl {
         const int selected_id = select_person_id(
             selected_bounds_valid, selected_min_x, selected_min_y,
             selected_max_x, selected_max_y, selected_iou);
-        if (skeletons.empty()) {
-            UpperBodySkeleton empty;
-            empty.upstream_detected_people = static_cast<int>(detected_people.size());
-            empty.upstream_segmented_people = static_cast<int>(segmented_people);
-            empty.upstream_skeleton_count = 0;
-            empty.selected_person_iou = selected_iou;
-            return empty;
-        }
-
         const SkeletonEstimator::Skeleton* selected = nullptr;
         for (const auto& skeleton : skeletons) {
             if (selected_id >= 0 && skeleton.id == selected_id) {
@@ -331,15 +322,8 @@ struct OnlyKinectSkeletonAdapter::Impl {
         }
         // Never substitute an unrelated sole skeleton when the selected
         // person ID did not match. A missing match is safer than an identity swap.
-        if (selected == nullptr) {
-            UpperBodySkeleton empty;
-            empty.upstream_detected_people = static_cast<int>(detected_people.size());
-            empty.upstream_segmented_people = static_cast<int>(segmented_people);
-            empty.upstream_skeleton_count = static_cast<int>(skeletons.size());
-            empty.selected_person_iou = selected_iou;
-            return empty;
-        }
-        UpperBodySkeleton output = convert(*selected, timestamp_ns);
+        UpperBodySkeleton output =
+            selected != nullptr ? convert(*selected, timestamp_ns) : UpperBodySkeleton{};
         output.upstream_detected_people = static_cast<int>(detected_people.size());
         output.upstream_segmented_people = static_cast<int>(segmented_people);
         output.upstream_skeleton_count = static_cast<int>(skeletons.size());

@@ -14,7 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-FRAME_FILE = re.compile(r"\bfile=(\S+)")
+FRAME_FILE = re.compile(r"^frame=\d+ file=(.+) size=\d+x\d+\b")
+HEAD_FOUND = re.compile(r"(?:^|\s)head_px=\(")
+TWO_HANDS = re.compile(r"(?:^|\s)hand_candidates=2(?:\s|$)")
 BODY_STATE = re.compile(r"(?:^|\s)body=(yes|no)(?:\s|$)")
 BODY_SIZE = re.compile(
     r"\bbody_size_m=\(([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+)\)"
@@ -70,7 +72,7 @@ def load_labels(path: Path) -> list[PersonLabel]:
 
         for row_number, row in enumerate(reader, start=2):
             filename = (row.get("filename") or "").strip()
-            if not filename or Path(filename).name != filename or not filename.endswith(".pgm"):
+            if not filename or Path(filename).name != filename or not filename.lower().endswith(".pgm"):
                 raise ValueError(f"{path}:{row_number}: filename must be a plain .pgm filename")
             if filename in seen:
                 raise ValueError(f"{path}:{row_number}: duplicate frame label {filename}")
@@ -120,12 +122,13 @@ def parse_inspector_report(report: str) -> dict[str, FrameResult]:
         if not line.startswith("frame="):
             continue
         file_match = FRAME_FILE.search(line)
-        body_match = BODY_STATE.search(line)
+        fields = line[file_match.end():] if file_match is not None else ""
+        body_match = BODY_STATE.search(fields)
         if file_match is None or body_match is None:
             raise ValueError(f"unrecognized sequence-inspector frame output: {line}")
 
         filename = file_match.group(1)
-        size_match = BODY_SIZE.search(line)
+        size_match = BODY_SIZE.search(fields)
         size_mm = None
         if size_match is not None:
             size_mm = tuple(float(size_match.group(index)) * 1000.0 for index in (1, 2, 3))
@@ -136,8 +139,8 @@ def parse_inspector_report(report: str) -> dict[str, FrameResult]:
             raise ValueError(f"sequence inspector emitted duplicate frame: {filename}")
         frames[filename] = FrameResult(
             body_found=body_match.group(1) == "yes",
-            head_found="head=lost" not in line,
-            two_hands="hand_candidates=2" in line,
+            head_found=HEAD_FOUND.search(fields) is not None,
+            two_hands=TWO_HANDS.search(fields) is not None,
             body_size_mm=size_mm,
             line=line,
         )
@@ -170,8 +173,7 @@ def verify_recording(
     report_dir = reports_dir / relative_dir
     report_dir.mkdir(parents=True, exist_ok=True)
     (report_dir / "sequence.txt").write_text(result.stdout, encoding="utf-8")
-    if result.stderr:
-        (report_dir / "sequence.stderr.txt").write_text(result.stderr, encoding="utf-8")
+    (report_dir / "sequence.stderr.txt").write_text(result.stderr, encoding="utf-8")
 
     errors: list[str] = []
     if result.returncode != 0:
@@ -189,12 +191,17 @@ def verify_recording(
     hands_count = sum(frame.two_hands for frame in frames.values())
     profile_count = sum("head_profile=yes" in frame.line for frame in frames.values())
 
+    labelled_negative = {label.filename for label in labels if not label.expected_person}
+    coverage = [frame.body_found for filename, frame in frames.items()
+                if filename not in labelled_negative]
+    coverage_count = sum(coverage)
+    coverage_ratio = coverage_count / len(coverage) if coverage else 0.0
     if total == 0:
         errors.append("sequence inspector produced no frame results")
-    elif body_count / total < min_body_ratio:
+    elif coverage and coverage_ratio < min_body_ratio:
         errors.append(
-            f"person detection coverage is {body_count}/{total} "
-            f"({body_count / total:.1%}), below the required {min_body_ratio:.1%}"
+            f"person detection coverage is {coverage_count}/{len(coverage)} "
+            f"({coverage_ratio:.1%}), below the required {min_body_ratio:.1%}"
         )
 
     checked_positive = 0
@@ -239,8 +246,9 @@ def verify_recording(
     summary = (
         f"### {relative_dir.as_posix()} — {status}\n"
         f"- Frames processed: **{total}**\n"
-        f"- Person/body detections: **{body_count}/{total} ({body_ratio:.2%})** "
-        f"(minimum {min_body_ratio:.0%})\n"
+        f"- Person/body detections: **{body_count}/{total} ({body_ratio:.2%})**\n"
+        f"- Detection coverage excluding labelled empty frames: "
+        f"{coverage_count}/{len(coverage)} ({coverage_ratio:.2%}, minimum {min_body_ratio:.0%})\n"
         f"- Head proposals: {head_count}/{total} ({head_ratio:.2%})\n"
         f"- Two hand candidates: {hands_count}/{total} ({hands_ratio:.2%})\n"
         f"- 3D head-profile detections: {profile_count}/{total} ({profile_ratio:.2%})\n"

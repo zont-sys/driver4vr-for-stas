@@ -90,10 +90,12 @@ def validate(csv_path: Path, require_complete_hands: bool) -> int:
     visibility_counts: Counter[str] = Counter()
     dimensions: dict[str, tuple[int, int]] = {}
     seen: set[tuple[str, str]] = set()
+    frame_numbers: dict[str, int] = {}
+    frame_names: dict[int, str] = {}
     errors: list[str] = []
     row_count = 0
 
-    with csv_path.open("r", encoding="utf-8", newline="") as stream:
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         if reader.fieldnames != FIELDS:
             raise ValueError(
@@ -102,6 +104,8 @@ def validate(csv_path: Path, require_complete_hands: bool) -> int:
         for row_number, row in enumerate(reader, start=2):
             row_count += 1
             try:
+                if None in row or any(value is None for value in row.values()):
+                    raise ValueError(f"expected exactly {len(FIELDS)} columns")
                 frame_number = int(row["frame_number"])
                 filename = row["filename"]
                 landmark = row["landmark"]
@@ -161,6 +165,12 @@ def validate(csv_path: Path, require_complete_hands: bool) -> int:
                         raise ValueError("3D coordinates must be all present or all empty")
                     if all(present_xyz) and xyz[2] <= 0.0:
                         raise ValueError("z_m must be positive")
+
+                if (frame_numbers.get(filename, frame_number) != frame_number or
+                        frame_names.get(frame_number, filename) != filename):
+                    raise ValueError("frame number and filename must identify the same frame")
+                frame_numbers[filename] = frame_number
+                frame_names[frame_number] = filename
 
                 annotated[filename].add(landmark)
                 visibility_counts[visibility] += 1

@@ -107,6 +107,11 @@ int main() {
         require(scene_model.frames_since_update == 2,
                 "unchanged intrinsics should reuse the cached room planes");
 
+        DepthAnchorDetector empty_floor_detector;
+        const auto floor_without_person = empty_floor_detector.detect(floor_frame, floor_intrinsics);
+        require(!floor_without_person.body_found && floor_without_person.scene_plane_count > 0,
+                "room geometry diagnostics must survive frames without a person");
+
         CameraIntrinsics changed_intrinsics = floor_intrinsics;
         changed_intrinsics.fy *= 1.05F;
         (void)find_depth_components(floor_frame, changed_intrinsics, {}, &scene_model);
@@ -517,6 +522,54 @@ int main() {
         const auto looped_frame = looping_sequence.next();
         require(looped_frame.has_value() && looped_frame->at(0, 0) == 1000,
                 "looping sequence should restart deterministically at EOF");
+
+        const auto metadata_sequence_dir = sequence_dir / "metadata_validation";
+        std::filesystem::create_directories(metadata_sequence_dir);
+        write_pgm(metadata_sequence_dir / "frame.pgm", 2, 2, {1000, 1000, 1000, 1000});
+        const auto write_metadata = [&](const std::string& line_end, const std::string& rows) {
+            std::ofstream out(metadata_sequence_dir / "recording.csv", std::ios::binary);
+            out << "filename,frame_index,sensor_timestamp_ticks,arrival_monotonic_ns"
+                << line_end << rows;
+        };
+        write_metadata("\r\n", "frame.pgm,17,2002155,123456789\r\n\r\n");
+        PgmSequenceSource crlf_sequence(metadata_sequence_dir);
+        require(crlf_sequence.next().has_value() &&
+                crlf_sequence.current_metadata().has_value() &&
+                crlf_sequence.current_metadata()->frame_index == 17 &&
+                crlf_sequence.current_metadata()->sensor_timestamp_ticks == 2002155U &&
+                crlf_sequence.current_metadata()->arrival_monotonic_ns == 123456789ULL,
+                "Windows CRLF recording metadata must load");
+        for (const std::string bad_rows : {
+                "frame.pgm,-1,1,1\n",
+                "frame.pgm,17,1,-1\n",
+                "frame.pgm,17,1,1,\n",
+                "frame.pgm,17,1,1\nframe.pgm,18,2,2\n"}) {
+            write_metadata("\n", bad_rows);
+            bool rejected_metadata = false;
+            try {
+                const PgmSequenceSource malformed(metadata_sequence_dir);
+            } catch (const std::runtime_error&) {
+                rejected_metadata = true;
+            }
+            require(rejected_metadata, "invalid or duplicate recording metadata must be rejected");
+        }
+
+        const auto invalid_metadata_path = metadata_sequence_dir / "recording.csv";
+        std::filesystem::remove(invalid_metadata_path);
+        std::error_code unavailable_symlink;
+        std::filesystem::create_symlink(invalid_metadata_path.filename(), invalid_metadata_path,
+                                        unavailable_symlink);
+        if (!unavailable_symlink) {
+            bool reported_metadata_io_error = false;
+            try {
+                const PgmSequenceSource unreadable_metadata(metadata_sequence_dir);
+            } catch (const std::runtime_error& error) {
+                reported_metadata_io_error =
+                    std::string(error.what()).find("Cannot inspect recording metadata") !=
+                    std::string::npos;
+            }
+            require(reported_metadata_io_error, "metadata I/O error must not look like missing metadata");
+        }
 
         const auto bad_sequence_dir = sequence_dir / "bad_dimensions";
         std::filesystem::create_directories(bad_sequence_dir);
@@ -950,6 +1003,26 @@ int main() {
                 !predicted_gap.hand_identity_ambiguous,
                 "a short gap without conflicting observations must still allow prediction");
 
+        DepthTrackingPipeline timestamp_pipeline(pipeline_config);
+        timestamp_pipeline.calibrate_hands(calibrated_left, calibrated_right, 10'000'000'000ULL);
+        bool rejected_stale_frame = false;
+        try {
+            (void)timestamp_pipeline.process(person, person_intrinsics, 9'990'000'000ULL);
+        } catch (const std::invalid_argument&) {
+            rejected_stale_frame = true;
+        }
+        require(rejected_stale_frame, "a frame older than hand calibration must be rejected");
+        const DepthFrame blank{person.width, person.height,
+                               std::vector<std::uint16_t>(person.depth_mm.size(), 0)};
+        const auto after_rejection =
+            timestamp_pipeline.process(blank, person_intrinsics, 10'033'000'000ULL);
+        require(after_rejection.head.position.state == TrackingState::Lost,
+                "rejected old frames must not seed the head filter");
+        timestamp_pipeline.reset();
+        const auto fresh = timestamp_pipeline.process(person, person_intrinsics, 1'000'000'000ULL);
+        require(fresh.head.position.state == TrackingState::Observed,
+                "reset must accept a new timestamp sequence");
+
         DepthTrackingConfig reset_config;
         reset_config.detection = anchor_config;
         reset_config.detection.min_body_area = person.width * person.height + 1U;
@@ -965,6 +1038,20 @@ int main() {
         temporal_config.min_cutoff_hz = 1.0;
         temporal_config.beta = 0.02;
         temporal_config.max_prediction_ns = 200'000'000ULL;
+        TemporalPointTracker sparse_timing(TrackId::Head, temporal_config);
+        TemporalPointTracker explicit_loss(TrackId::Head, temporal_config);
+        for (auto* tracker : {&sparse_timing, &explicit_loss}) {
+            (void)tracker->update({0.0F, 0.0F, 1.5F}, 1.0F, 1'000'000'000ULL);
+            (void)tracker->update({0.10F, 0.0F, 1.5F}, 1.0F, 1'033'000'000ULL);
+        }
+        require(explicit_loss.miss(1'300'000'000ULL).state == TrackingState::Lost,
+                "control path must explicitly expire its prediction");
+        const auto sparse_resume = sparse_timing.update({2.0F, 0.0F, 1.5F}, 1.0F, 1'333'000'000ULL);
+        const auto explicit_resume = explicit_loss.update({2.0F, 0.0F, 1.5F}, 1.0F, 1'333'000'000ULL);
+        require(sparse_resume.state == TrackingState::Observed &&
+                std::abs(sparse_resume.position_m.x - explicit_resume.position_m.x) < 1e-5F,
+                "short reacquisition must use the same horizon anchor with or without a miss frame");
+
         TemporalPointTracker hand_tracker(TrackId::LeftHand, temporal_config);
         const auto first_hand = hand_tracker.update(Point3f{0.0F, 0.0F, 1.5F}, 1.0F, 1'000'000'000ULL);
         require(first_hand.state == TrackingState::Observed &&
@@ -1000,6 +1087,10 @@ int main() {
                 std::abs(blended_hand.position_m.x - 2.0F) <
                 std::abs(reacquired_hand.position_m.x - 2.0F),
                 "successive observations should blend the reacquired point toward its new position");
+
+        require(std::abs(blended_hand.position_m.x - reacquired_hand.position_m.x) <=
+                    temporal_config.reacquisition_max_step_m + 1e-5F,
+                "each blended reacquisition step must stay bounded");
 
         const auto rejected_outlier = hand_tracker.update(
             Point3f{50.0F, 0.0F, 1.5F}, 1.0F, 1'399'000'000ULL);

@@ -550,6 +550,7 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     DepthAnchorCandidates output;
     const auto components = find_depth_components(
         frame, intrinsics, config_.segmentation, &scene_model_);
+    output.scene_plane_count = scene_model_.planes.size();
     if (previous_frame_width_ != frame.width ||
         previous_frame_height_ != frame.height) {
         previous_body_bounds_.reset();
@@ -606,7 +607,6 @@ DepthAnchorCandidates DepthAnchorDetector::detect(
     output.body_height_mm = base_body.physical_height_mm;
     output.body_depth_mm = base_body.physical_depth_mm;
     output.floor_geometry_valid = base_body.floor_geometry_valid;
-    output.scene_plane_count = scene_model_.planes.size();
 
     for (const auto& component : components) {
         if (&component == &base_body || component.area > max_attached_area) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "driver4vr/depth_anchor_detector.hpp"
 #include "driver4vr/hand_identity_tracker.hpp"
 #include "driver4vr/onlykinect_skeleton_adapter.hpp"
@@ -52,7 +54,8 @@ struct DepthTrackingFrame {
 };
 
 // Connects per-frame depth proposals to the three semantic anchor tracks.
-// Hand identity must be calibrated explicitly before hand outputs become valid.
+// Geometry requires explicit hand calibration. The skeleton can also identify
+// anatomical hands when both arm chains are available.
 class DepthTrackingPipeline {
 public:
     explicit DepthTrackingPipeline(DepthTrackingConfig config = {});
@@ -83,6 +86,7 @@ private:
     TemporalPointTracker head_filter_;
     HandIdentityTracker hand_tracker_;
     OnlyKinectSkeletonAdapter onlykinect_skeleton_;
+    std::optional<TimestampNs> latest_timestamp_ns_;
 };
 
 } // namespace driver4vr

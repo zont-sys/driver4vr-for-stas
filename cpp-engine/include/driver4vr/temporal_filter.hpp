@@ -34,6 +34,7 @@ public:
     [[nodiscard]] TrackId id() const noexcept { return id_; }
 
 private:
+    [[nodiscard]] Point3f prediction_at_horizon() const noexcept;
     void validate_timestamp(TimestampNs timestamp_ns) const;
     [[nodiscard]] TrackedPoint miss_after_timestamp_validation(TimestampNs timestamp_ns);
     [[nodiscard]] TrackedPoint make_output(

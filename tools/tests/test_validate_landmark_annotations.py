@@ -64,6 +64,39 @@ class LandmarkValidatorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid annotation row"):
                 validator.validate(self.csv_path, False)
 
+    def test_bom_header_is_accepted(self) -> None:
+        self.write_rows([self.visible_row("head_center")])
+        self.csv_path.write_bytes(b"\xef\xbb\xbf" + self.csv_path.read_bytes())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(validator.validate(self.csv_path, False), 0)
+
+    def test_row_with_missing_or_extra_fields_has_a_validation_error(self) -> None:
+        row = self.visible_row("head_center")
+        for bad_row in (row[:1], row[:-1], row + ["extra"]):
+            with self.subTest(row=bad_row):
+                self.write_rows([bad_row])
+                errors = io.StringIO()
+                with contextlib.redirect_stderr(errors):
+                    with self.assertRaisesRegex(ValueError, "invalid annotation row"):
+                        validator.validate(self.csv_path, False)
+                self.assertIn("line 2:", errors.getvalue())
+
+    def test_a_file_and_frame_number_must_identify_the_same_frame(self) -> None:
+        matching = self.visible_row("head_center")
+        wrong_number = self.visible_row("left_wrist")
+        wrong_number[0] = "2"
+        other_file = self.visible_row("left_wrist")
+        other_file[1] = "second.pgm"
+        (self.recording_dir / "second.pgm").write_bytes(self.frame_path.read_bytes())
+        for conflicting in (wrong_number, other_file):
+            with self.subTest(row=conflicting):
+                self.write_rows([matching, conflicting])
+                errors = io.StringIO()
+                with contextlib.redirect_stderr(errors):
+                    with self.assertRaisesRegex(ValueError, "invalid annotation row"):
+                        validator.validate(self.csv_path, False)
+                self.assertIn("frame number and filename", errors.getvalue())
+
     def test_occluded_landmark_has_no_coordinates(self) -> None:
         self.write_rows([[
             "1", "depth_000001.pgm", "left_wrist", "occluded",

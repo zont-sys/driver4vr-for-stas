@@ -78,6 +78,17 @@ TemporalPointTracker::TemporalPointTracker(TrackId id, TemporalFilterConfig conf
     }
 }
 
+Point3f TemporalPointTracker::prediction_at_horizon() const noexcept {
+    const double prediction_seconds =
+        static_cast<double>(config_.max_prediction_ns) / nanoseconds_per_second;
+    Point3f bounded_position = add(
+        last_observed_position_, scale(velocity_mps_, prediction_seconds));
+    const double max_displacement = config_.max_speed_mps * prediction_seconds;
+    Point3f displacement = subtract(bounded_position, last_observed_position_);
+    clamp_magnitude(displacement, max_displacement);
+    return add(last_observed_position_, displacement);
+}
+
 void TemporalPointTracker::validate_timestamp(TimestampNs timestamp_ns) const {
     if (has_timestamp_ && timestamp_ns <= last_update_ns_) {
         throw std::invalid_argument("Tracking timestamps must be strictly increasing");
@@ -123,7 +134,8 @@ TrackedPoint TemporalPointTracker::update(
 
     if (last_state_ == TrackingState::Lost || prediction_expired) {
         const TimestampNs gap_ns = timestamp_ns - last_observed_ns_;
-        const Point3f previous_output = last_output_position_;
+        const Point3f previous_output = last_state_ == TrackingState::Lost
+            ? last_output_position_ : prediction_at_horizon();
         if (gap_ns <= config_.max_reacquisition_gap_ns) {
             Point3f reacquisition_step = subtract(measurement_m, previous_output);
             clamp_magnitude(reacquisition_step, config_.reacquisition_max_step_m);
@@ -194,6 +206,12 @@ TrackedPoint TemporalPointTracker::update(
         predicted_prior,
         scale(subtract(measurement_m, predicted_prior), position_alpha));
 
+    if (reacquiring_) {
+        Point3f step = subtract(filtered_position_, last_output_position_);
+        clamp_magnitude(step, config_.reacquisition_max_step_m);
+        filtered_position_ = add(last_output_position_, step);
+    }
+
     velocity_mps_ = scale(
         subtract(filtered_position_, last_output_position_), 1.0 / dt_update);
     clamp_magnitude(velocity_mps_, config_.max_speed_mps);
@@ -237,14 +255,7 @@ TrackedPoint TemporalPointTracker::miss_after_timestamp_validation(TimestampNs t
 
     const TimestampNs elapsed_ns = timestamp_ns - last_observed_ns_;
     if (elapsed_ns > config_.max_prediction_ns) {
-        const double prediction_seconds =
-            static_cast<double>(config_.max_prediction_ns) / nanoseconds_per_second;
-        Point3f bounded_position = add(
-            last_observed_position_, scale(velocity_mps_, prediction_seconds));
-        const double max_displacement = config_.max_speed_mps * prediction_seconds;
-        Point3f displacement = subtract(bounded_position, last_observed_position_);
-        clamp_magnitude(displacement, max_displacement);
-        last_output_position_ = add(last_observed_position_, displacement);
+        last_output_position_ = prediction_at_horizon();
         filtered_position_ = last_output_position_;
         velocity_mps_ = {};
         last_update_ns_ = timestamp_ns;
